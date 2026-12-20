@@ -1,0 +1,35 @@
+@title: сторінка звуку
+@context: Вибір гітари на сторінці «Звук» змінює перший урок; апка підказує вивести звук у M-Track Solo.
+@tags: regression
+@import: * from '../lib/env.hunt'
+
+STEP 1: Акустична — без кроку про датчики
+    NAVIGATE to {app}/#/
+    USE Тестова гітара.Fresh
+    NAVIGATE to {app}/#/sound
+    VERIFY that the page is 'Звук'
+    CLICK the 'Акустична' radio
+    NAVIGATE to {app}/#/lesson/zero-guitar
+    CLICK the 'Далі' button
+    VERIFY that 'Струни рахують від тонкої' is present
+
+STEP 2: Електрогітара — крок про датчики є
+    NAVIGATE to {app}/#/sound
+    CLICK the 'Електрогітара' radio
+    # Урок пам'ятає сам крок, на якому його покинули, — про струни. Крок про датчики з'явився перед ним.
+    NAVIGATE to {app}/#/lesson/zero-guitar
+    VERIFY that 'Струни рахують від тонкої' is present
+    CLICK the 'Назад' button
+    VERIFY that 'Датчики, ручки й перемикач' is present
+
+STEP 3: Гітара в M-Track Solo — звук теж туди
+    NAVIGATE to {app}/#/sound
+    CLICK the 'Увімкнути гітару' button
+    WAIT FOR 'Навушники ввімкнено в M-Track Solo' to be visible
+    # Така сама кнопка є й у закритому меню шапки: уточнюємо, що треба та, що на сторінці.
+    CLICK the 'Навушники ввімкнено в M-Track Solo' button NEAR 'Точність такту'
+    WAIT FOR 'Навушники ввімкнено в M-Track Solo' to be hidden
+    # Підказка зникає, лише коли вихід уже той самий, що й вхід: звук іде в M-Track Solo.
+    # (Поле «Навушники» тут не перевірити: manul бере поле «Нота» з панелі, а NEAR у VERIFY … has value не підтримує.)
+
+DONE.

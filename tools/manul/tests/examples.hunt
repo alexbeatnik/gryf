@@ -1,0 +1,28 @@
+@title: приклади звучать
+@context: «Послухати» грає приклад у мелодії, у блюзі та в підтяжці.
+@tags: smoke
+@import: * from '../lib/env.hunt'
+
+STEP 1: Мелодія
+    NAVIGATE to {app}/#/
+    CLICK the 'Мелодія з трьох нот Мелодія' link
+    CLICK the 'Послухати' button
+    WAIT FOR 'Вихід: звучить' to be visible
+    CLICK the 'Зупинити' button
+
+STEP 2: Блюз
+    NAVIGATE to {app}/#/
+    CLICK the 'Блюз' link
+    CLICK the 'Блюз на дванадцять тактів' link
+    CLICK the 'Послухати' button
+    WAIT FOR 'Вихід: звучить' to be visible
+    CLICK the 'Зупинити' button
+
+STEP 3: Підтяжка
+    NAVIGATE to {app}/#/
+    CLICK the 'Блюз' link
+    CLICK the 'На півтону' link
+    CLICK the 'Послухати' button
+    WAIT FOR 'Вихід: звучить' to be visible
+
+DONE.

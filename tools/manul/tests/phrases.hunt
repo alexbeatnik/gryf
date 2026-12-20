@@ -1,0 +1,104 @@
+@title: вивчення мелодії фразами
+@context: Апка грає фразу, ти повторюєш її з підказкою, потім з пам'яті. Хибна нота — і крок повторюється.
+@tags: smoke
+@import: * from '../lib/env.hunt'
+
+STEP 1: Апка грає першу фразу
+    NAVIGATE to {app}/#/
+    USE Тестова гітара.Fresh
+    NAVIGATE to {app}/#/lesson/c-major
+    CLICK the 'Вчити фразами' button
+    WAIT FOR 'Слухай: фраза 1 з 2' to be visible
+    WAIT FOR 'Вихід: звучить' to be visible
+    WAIT FOR 'З підказкою: фраза 1 з 2' to be visible
+    VERIFY that 'До (C): безіменний палець, 5 струна, 3 лад' is present
+
+STEP 2: З підказкою, одна нота хибна — крок повторюється
+    SET {note} = C3
+    SET {count} = 1
+    USE Тестова гітара.Note
+    # Замість Ре — Фа: апка пояснює помилку, і ноту не зараховано.
+    FILL 'Нота' field with 'F3'
+    CLICK the 'Зіграти' button
+    WAIT FOR 'Струну притиснуто на 3 ладу, а вона має бути відкрита' to be visible
+    VERIFY that 'Зараховано: 1' is present
+    SET {note} = D3
+    SET {count} = 2
+    USE Тестова гітара.Note
+    SET {note} = E3
+    SET {count} = 3
+    USE Тестова гітара.Note
+    SET {note} = F3
+    SET {count} = 4
+    USE Тестова гітара.Note
+    SET {note} = G3
+    SET {count} = 5
+    USE Тестова гітара.Note
+    SET {note} = A3
+    SET {count} = 6
+    USE Тестова гітара.Note
+    SET {note} = B3
+    SET {count} = 7
+    USE Тестова гітара.Note
+    SET {note} = C4
+    SET {count} = 8
+    USE Тестова гітара.Note
+    WAIT FOR 'Ще раз, тепер без помилок' to be visible
+    WAIT FOR 'Зараховано: 0' to be visible
+
+STEP 3: З підказкою без помилок — далі з пам'яті
+    SET {note} = C3
+    SET {count} = 1
+    USE Тестова гітара.Note
+    SET {note} = D3
+    SET {count} = 2
+    USE Тестова гітара.Note
+    SET {note} = E3
+    SET {count} = 3
+    USE Тестова гітара.Note
+    SET {note} = F3
+    SET {count} = 4
+    USE Тестова гітара.Note
+    SET {note} = G3
+    SET {count} = 5
+    USE Тестова гітара.Note
+    SET {note} = A3
+    SET {count} = 6
+    USE Тестова гітара.Note
+    SET {note} = B3
+    SET {count} = 7
+    USE Тестова гітара.Note
+    SET {note} = C4
+    SET {count} = 8
+    USE Тестова гітара.Note
+    WAIT FOR 'З пам’яті: фраза 1 з 2' to be visible
+    VERIFY that 'Тепер з пам’яті: ноти сховано' is present
+
+STEP 4: З пам'яті — далі друга фраза
+    SET {note} = C3
+    SET {count} = 1
+    USE Тестова гітара.Note
+    SET {note} = D3
+    SET {count} = 2
+    USE Тестова гітара.Note
+    SET {note} = E3
+    SET {count} = 3
+    USE Тестова гітара.Note
+    SET {note} = F3
+    SET {count} = 4
+    USE Тестова гітара.Note
+    SET {note} = G3
+    SET {count} = 5
+    USE Тестова гітара.Note
+    SET {note} = A3
+    SET {count} = 6
+    USE Тестова гітара.Note
+    SET {note} = B3
+    SET {count} = 7
+    USE Тестова гітара.Note
+    SET {note} = C4
+    SET {count} = 8
+    USE Тестова гітара.Note
+    WAIT FOR 'Слухай: фраза 2 з 2' to be visible
+
+DONE.

@@ -1,0 +1,9 @@
+{
+  "browser": "chromium",
+  "timeout": 5000,
+  "nav_timeout": 15000,
+  "screenshot": "on-fail",
+  "retries": 0,
+  "workers": 1,
+  "locale": "uk-UA"
+}

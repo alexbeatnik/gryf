@@ -1,0 +1,55 @@
+{
+  "name": "gryf",
+  "productName": "Гриф",
+  "version": "0.1.0",
+  "description": "Вчить грати на гітарі: слухає, що ти граєш, і каже, чи правильно",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "e2e": "node tools/e2e/run.mjs",
+    "ui": "node tools/manul/run.mjs",
+    "build:mac": "electron-builder --mac",
+    "build:win": "electron-builder --win",
+    "build:linux": "electron-builder --linux"
+  },
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "Гриф",
+  "build": {
+    "appId": "app.gryf.guitar",
+    "productName": "Гриф",
+    "artifactName": "gryf-${version}-${os}-${arch}.${ext}",
+    "files": [
+      "app/**",
+      "electron/**"
+    ],
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.education",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "«Гриф» слухає гітару, щоб сказати, чи правильно зіграно ноту. Звук нікуди не надсилається й не записується."
+      }
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Education",
+      "executableName": "gryf"
+    }
+  }
+}

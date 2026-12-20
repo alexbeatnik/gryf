@@ -1,0 +1,37 @@
+@title: гітара в навушниках
+@context: Через колонки апка спершу питає; з навушниками вмикається сама, висмикнули — вимикається. Обраний звук запам'ятовується.
+@tags: smoke
+@import: * from '../lib/env.hunt'
+
+STEP 1: Через колонки — спершу питання
+    NAVIGATE to {app}/#/
+    USE Тестова гітара.Fresh
+    CLICK the 'Без інтерфейсу' button
+    CLICK the 'Гітара в навушниках' button
+    CLICK the 'Чути свою гітару' switch
+    WAIT FOR 'Навушники вже на мені' to be visible
+    VERIFY that 'засвистить' is present
+    CLICK the 'Зіграти' button
+    VERIFY that 'Вихід: тиша' is present
+
+STEP 2: Навушники вставлено — гітару чути
+    CLICK the 'Вставити навушники' button
+    WAIT FOR 'Навушники вже на мені' to be hidden
+    CLICK the 'Зіграти' button
+    WAIT FOR 'Вихід: звучить' to be visible
+    # Клік по панелі закриває меню навушників, тож відкриваємо його вже після.
+    CLICK the 'Гітара в навушниках' button
+    CLICK the 'Рок' button
+    VERIFY that 'Затримка близько' is present
+
+STEP 3: Навушники висмикнуто — тиша й пояснення
+    CLICK the 'Висмикнути навушники' button
+    WAIT FOR 'гітару в навушниках вимкнено' to be visible
+    WAIT FOR 'Вихід: тиша' to be visible
+
+STEP 4: Звук запам'ятався
+    NAVIGATE to {app}/#/sound
+    VERIFY that the page is 'Звук'
+    VERIFY that 'Гітара в навушниках' is present
+
+DONE.

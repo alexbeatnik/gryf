@@ -1,0 +1,773 @@
+// npm run e2e [-- --shots папка] [--only слово]: сценарії йдуть паралельно, кожен у своїй копії апки.
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { parseBars, swingBeat } from '../../app/src/score.js';
+import { LESSONS, TRACKS } from '../../app/src/lessons.js';
+import { parseNote } from '../../app/src/theory.js';
+import { launch, sleep } from './app.mjs';
+
+const flag = process.argv.indexOf('--shots');
+const shots = flag > 0 ? process.argv[flag + 1] : null;
+const onlyFlag = process.argv.indexOf('--only');
+const only = onlyFlag > 0 ? process.argv[onlyFlag + 1] : '';
+if (shots) await mkdir(shots, { recursive: true });
+
+const lesson = (id) => LESSONS.find((l) => l.id === id);
+const midi = (n) => parseNote(n).midi;
+
+/** Читає ноту з картинки, як це робить людина: за висотою на стані та знаком. */
+const READ_NOTE = `(() => {
+  const head = document.querySelector('.big-note .head');
+  if (!head || document.querySelector('.big-note').dataset.status === 'ok') return null;
+  const step = 30 + (52 + 40 - Number(head.getAttribute('cy'))) / 5 - 7;
+  const sharp = document.querySelector('.big-note .accidental') ? '#' : '';
+  return 'CDEFGAB'[step % 7] + sharp + Math.floor(step / 7);
+})()`;
+
+/** Грає вправу за розкладом клацань. change(item, i) -> { skip, midi, late }. */
+async function perform(page, l, bpm, latencyFix = 0, change = () => ({})) {
+  await page.until('__clicks.length > 0');
+  const first = await page.run('__clicks[0]');
+  const beat = 60 / bpm;
+  const zero = first + l.beats * beat;
+  const notes = parseBars(l.bars, l.beats, l.position).filter((i) => i.kind !== 'rest');
+  for (const [i, n] of notes.entries()) {
+    const c = change(n, i);
+    if (c.skip) continue;
+    const at = swingBeat(n.start, l.swing);
+    const seconds = (swingBeat(n.start + n.beats, l.swing) - at) * beat * 0.95;
+    await page.run(`void __play(${c.midi ?? n.midi ?? midi('A2')}, ${zero + at * beat + latencyFix + (c.late ?? 0)}, ${Math.max(0.12, seconds)})`);
+  }
+  return (l.bars.length * l.beats + l.beats) * beat * 1000;
+}
+
+const scenarios = {
+  async 'екрани малюються'(page) {
+    const theme = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
+    await theme('light');
+    await page.shot('home');
+    assert.match(await page.text('#screen'), /Відкриті струни/);
+    await page.open('#/blues');
+    assert.match(await page.text('#screen'), /Нерівні вісімки/);
+    await page.shot('home-blues');
+    await theme('dark');
+    await page.shot('dark-home');
+    await page.open('#/lesson/ode');
+    await page.shot('dark-ode');
+    await theme('light');
+    for (const l of LESSONS) {
+      await page.open(`#/lesson/${l.id}`);
+      assert.equal(await page.text('h1'), l.steps?.[0].title ?? l.title);
+      assert.equal(await page.run(`[...document.querySelectorAll('svg text')].some((t) => /NaN|undefined|object/.test(t.textContent))`), false, l.id);
+      if (['first-riff', 'open-em', 'change-em-am', 'pulse', 'open-strings', 'ode', 'spider', 'shchedryk', 'rests', 'f-sharp', 'blues-offbeat', 'blues-boogie', 'blues-box-high', 'blues-note', 'blues-head', 'blues-turnaround', 'bend-full', 'jam-changes'].includes(l.id)) await page.shot(`lesson-${l.id}`);
+    }
+  },
+
+  async 'картки, гриф і уроки радять ті самі пальці'(page) {
+    for (const l of LESSONS.filter((x) => x.kind === 'melody' || x.kind === 'notes')) {
+      await page.open(`#/lesson/${l.id}`);
+      const fingers = (q) => page.run(`[...document.querySelectorAll('${q}')].map((e) => /\\bf(?:ill-f)?([0-4])\\b/.exec(e.getAttribute('class'))?.[1] ?? '0').sort().join('')`);
+      assert.equal(await fingers('.note-card .finger-tag'), await fingers('.fretboard .spot.pattern'), `картки й гриф радять різні пальці: ${l.id}`);
+      const inside = await page.run(`[...document.querySelectorAll('.mini-neck circle')].every((c) => Number(c.getAttribute('cx')) <= 158)`);
+      assert.equal(inside, true, `нота за межами маленького грифа: ${l.id}`);
+    }
+  },
+
+  async 'пошук уроків і фільтр прогресу'(page) {
+    const visible = () => page.run(`[...document.querySelectorAll('.chapter:not([hidden]) li:not([hidden]) .card strong')].map((card) => card.textContent)`);
+    const search = (value) => page.run(`(() => { const input = document.querySelector('#lesson-search'); input.value = ${JSON.stringify(value)}; input.dispatchEvent(new Event('input')); })()`);
+    await page.press('Пройдені');
+    assert.deepEqual(await visible(), []);
+    assert.equal(await page.run('document.querySelector(".library-empty").hidden'), false);
+    await page.press('Скинути фільтри');
+    await page.open('#/lesson/zero-guitar');
+    await page.press('Далі');
+    await page.press('Далі');
+    await page.press('Далі');
+    await page.press('Далі');
+    await page.press('Пропустити без заліку');
+    await page.until(`location.hash === '#/lesson/zero-right'`);
+    await page.open('#/');
+    assert.match(await page.text('.course-total'), /Пройдено 0 з/);
+    assert.equal(await page.text('.goal-status strong'), '0');
+    await page.open('#/lesson/zero-guitar');
+    await page.press('Увімкнути гітару');
+    await page.until(`document.querySelector('.input').dataset.state === 'on'`);
+    for (const [i, name] of ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'].entries()) {
+      await page.run(`void __play(${midi(name)}, undefined, 0.3)`);
+      await page.until(`document.querySelectorAll('.targets .done').length === ${i + 1}`);
+      await sleep(250);
+    }
+    await page.open('#/');
+    await page.press('Пройдені');
+    assert.deepEqual(await visible(), ['Перша зустріч']);
+    await page.press('До проходження');
+    assert.ok(!(await visible()).includes('Перша зустріч'));
+    await search('  ГОЛОВНИЙ щедрик  ');
+    assert.deepEqual(await visible(), ['Щедрик: головний мотив']);
+    await page.run('document.querySelector(".chapter:not([hidden]) li:not([hidden]) .card").click()');
+    await page.until('document.querySelector(".lesson-head h1")?.textContent.includes("Щедрик")');
+    await page.run(`document.querySelector('#top nav a[href="#/sound"]').click()`);
+    await page.until('document.querySelector(".sound .back")');
+    await page.run('document.querySelector(".sound .back").click()');
+    await page.until('document.querySelector(".lesson-head h1")?.textContent.includes("Щедрик")');
+    await page.open('#/');
+    assert.deepEqual(await visible(), ['Щедрик: головний мотив']);
+    await page.open('#/blues');
+    assert.equal((await visible()).length, 17);
+  },
+
+  async 'збереження кроку й прослуховування ноти без мікрофона'(page) {
+    await page.open('#/lesson/zero-guitar');
+    await page.press('Далі');
+    assert.match(await page.text('.guide-context'), /Крок 2 з 5/);
+    await page.open('#/');
+    assert.equal(await page.text('.hero .button'), 'Продовжити');
+    await page.send('Page.reload');
+    await page.until(`document.querySelector('.hero .button')?.textContent === 'Продовжити'`);
+    await page.press('Продовжити');
+    await page.until(`document.querySelector('.guide-context')?.textContent.includes('Крок 2 з 5')`);
+    await page.shot('guide-resume');
+
+    const escape = `new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })`;
+    await page.run(`(() => { const menu = document.querySelector('.monitor-menu'); menu.open = true; menu.querySelector('summary').dispatchEvent(${escape}); })()`);
+    assert.equal(await page.run(`document.querySelector('.monitor-menu').open`), false);
+    assert.equal(await page.run(`location.hash`), '#/lesson/zero-guitar');
+    await page.run(`document.querySelector('main').dispatchEvent(${escape})`);
+    await page.until(`location.hash === '#/' && document.querySelector('.hero')`);
+
+    await page.open('#/lesson/open-strings');
+    await page.run(`document.querySelector('.note-preview').click()`);
+    await page.until(`__loudness() > 0.01`);
+    assert.equal(await page.run(`document.querySelector('.input').dataset.state`), 'off');
+    assert.equal(await page.run(`typeof window.__constraints`), 'undefined');
+  },
+
+  async 'акорди, зразок, перевірка струн і денна ціль'(page) {
+    await page.until(`document.querySelector('.goal-heading select')`);
+    await page.run(`(() => { const goal = document.querySelector('.goal-heading select'); goal.value = '2'; goal.dispatchEvent(new Event('change')); })()`);
+    await page.open('#/lesson/open-em');
+    await page.press('Увімкнути гітару');
+    await page.until(`document.querySelector('.input').dataset.state === 'on'`);
+    await page.press('Послухати приклад');
+    await page.until('__loudness() > 0.01');
+    await page.run(`void __play(${midi('E2')}, undefined, 0.3)`);
+    await sleep(500);
+    assert.equal(await page.run(`document.querySelectorAll('.targets .done').length`), 0);
+    await page.until(`document.querySelector('.feedback').textContent.includes('6 струна')`);
+    for (const [name, strings, fingers] of [['Em', ['E2','B2','E3','G3','B3','E4'], 2], ['Am', ['A2','E3','A3','C4','E4'], 3]]) {
+      await page.until(`document.querySelector('h1')?.textContent.endsWith('${name}')`);
+      assert.equal(await page.run(`document.querySelectorAll('.finger.down').length`), fingers);
+      await page.shot('chord-' + name);
+      for (const [i, note] of strings.entries()) {
+        await page.run(`void __play(${midi(note)}, undefined, 0.3)`);
+        await page.until(`document.querySelectorAll('.targets .done').length === ${i + 1}`);
+        await sleep(260);
+      }
+      if (name === 'Em') await page.press('Далі: Ля мінор · Am');
+    }
+    assert.match(await page.text('.practice-feedback'), /Ціль на сьогодні виконано/);
+    await page.open('#/');
+    assert.equal(await page.text('.goal-status strong'), '2');
+    assert.equal(await page.run(`document.querySelector('.goal-heading select').value`), '2');
+    await page.shot('goal-done');
+  },
+
+  async 'перший риф, робота над тактом і повернення до вправи'(page) {
+    await page.open('#/lesson/first-riff');
+    await page.setTempo(100);
+    await page.press('Вчити у своєму темпі');
+    const play = async (name) => {
+      await page.run(`void __play(${midi(name)}, undefined, 0.26)`);
+      await sleep(330);
+    };
+    await page.until(`document.querySelector('.ribbon')`);
+    for (const name of ['E4','E4','G4','E4','F4','E4','G4','E4']) await play(name);
+    await page.until(`document.querySelector('.score-number')`);
+    assert.equal(await page.text('.score-number'), '86 %');
+    await page.shot('riff-feedback');
+    await page.press('Розібрати такт 2');
+    await page.until(`document.querySelector('.streak').textContent === 'З підказкою: такт 2'`);
+    for (const name of ['E4','G4','E4']) await play(name);
+    await page.until(`document.querySelector('.overlay:not([hidden]) h2')?.textContent.includes('Такт 2')`);
+    await page.press('Уся вправа');
+    await page.until(`document.querySelector('.feedback').textContent.includes('Мі')`);
+    await page.open('#/');
+    assert.equal(await page.text('.goal-status strong'), '1');
+    assert.match(await page.text('.course-total'), /Пройдено 0 з/);
+    await page.open('#/lesson/first-riff');
+    assert.equal(await page.run(`document.querySelector('.tempo input').value`), '100');
+    await page.press('Грати з метрономом');
+    await page.until(`document.querySelector('.score-number')`, 11000);
+    await page.open('#/');
+    assert.equal(await page.text('.goal-status strong'), '1');
+  },
+
+  async 'повторення наступного дня зі старим прогресом'(page) {
+    await page.until(`document.querySelector('.daily-plan')`);
+    await page.run(`localStorage.setItem('gryf.v1', JSON.stringify({ progress: { 'first-riff': { best: 91, bpm: 60 } } }))`);
+    await page.send('Page.reload');
+    await page.until(`document.querySelector('.daily-plan')?.innerText.includes('З пам’яті')`);
+    await page.run(`document.querySelector('.daily-plan a').click()`);
+    await page.until(`document.querySelector('.lesson-head h1')?.textContent === 'Перший риф'`);
+    await page.press('Зіграти з пам’яті');
+    await page.until(`document.querySelector('.canvas.recall')`);
+    assert.equal(await page.run(`getComputedStyle(document.querySelector('.block')).visibility`), 'hidden');
+    assert.equal(await page.run(`document.querySelector('.hand').classList.contains('shown')`), false);
+    for (const name of ['E4', 'E4', 'G4', 'E4', 'E4', 'G4', 'E4']) {
+      await page.run(`void __play(${midi(name)}, undefined, 0.26)`);
+      await sleep(330);
+    }
+    await page.until(`document.querySelector('.score-number')`);
+    assert.match(await page.text('.result'), /Уся мелодія з пам’яті/);
+    await page.open('#/');
+    assert.doesNotMatch(await page.text('.daily-plan'), /З пам’яті/);
+    assert.match(await page.text('.card[href="#/lesson/first-riff"]'), /91 % · 60 BPM/);
+  },
+
+  async 'малий екран'(page) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 880, height: 632, deviceScaleFactor: 1, mobile: false });
+    for (const hash of [...TRACKS.map((t) => t.href), '#/tuner', '#/sound', ...LESSONS.map((l) => `#/lesson/${l.id}`)]) {
+      await page.open(hash);
+      assert.equal(await page.run('document.documentElement.scrollWidth <= innerWidth'), true, `горизонтальна прокрутка: ${hash}`);
+    }
+    await page.open('#/lesson/ode');
+    await page.shot('small-ode');
+    await page.press('Вчити у своєму темпі');
+    await page.until(`document.querySelector('.ribbon')`);
+    await sleep(300);
+    await page.shot('small-stage');
+    const fits = await page.run(`['.hud', '.ribbon', '.transport', '.fretboard'].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [s, b.top >= 0 && b.bottom <= innerHeight + 1 && b.right <= innerWidth + 1 && b.height > 40]; }).filter(([, ok]) => !ok)`);
+    assert.deepEqual(fits, [], 'не вміщається на малому екрані');
+  },
+
+  async 'гами, інтервали й соло під гурт'(page) {
+    await page.open('#/scales');
+    await page.shot('scales');
+    assert.equal(await page.run('document.querySelectorAll(".card").length'), 14);
+    await page.open('#/lesson/scale-am-harmonic');
+    await page.shot('scale-harmonic');
+    assert.deepEqual(await page.run('[...document.querySelectorAll(".scale-step")].map(s => s.textContent)'), ['тон', '½ тону', 'тон', 'тон', '½ тону', '1½ тону', '½ тону']);
+    assert.equal(await page.run('document.querySelectorAll(".spot.pattern.strong").length'), 2);
+    await page.press('Соль♯');
+    await page.until('__loudness() > 0.01');
+    assert.match(await page.text('.scale-map p'), /Соль♯.*вказівний/);
+    assert.equal(await page.run('document.querySelector(".input").dataset.state'), 'off');
+    await page.open('#/lesson/scale-a-blues');
+    await page.shot('scale-blues');
+    await page.press('Мі♭');
+    assert.match(await page.text('.scale-map p'), /Мі♭.*середній/);
+    await page.open('#/lesson/scale-solo');
+    await page.press('Послухати з гуртом');
+    await page.until('document.querySelector(".ribbon") && __loudness() > 0.01');
+    await page.open('#/lesson/scale-em-pent');
+    await page.playAt(90, 'Грати з метрономом');
+    const length = await perform(page, lesson('scale-em-pent'), 90, 0.04);
+    await page.until('document.querySelector(".score-number")', length + 5000);
+    assert.equal(await page.text('.score-number'), '100 %', await page.text('.counts'));
+    assert.match(await page.text('.result'), /Склади риф/);
+    assert.equal(await page.run('document.querySelector(".result a").hash'), '#/lesson/scale-c');
+    await page.shot('scale-result');
+  },
+
+  async 'нові стилі: програми, гурт і підказки'(page) {
+    const demos = ['rock-power-shape', 'metal-gallop', 'funk-call', 'reggae-space', 'fingerstyle-waltz', 'jazz-two-five-one'];
+    for (const [i, track] of TRACKS.filter((t) => !['basics', 'scales', 'songs', 'blues'].includes(t.id)).entries()) {
+      await page.run(`document.querySelector('.tracks a[href="${track.href}"]').click()`);
+      await page.until(`document.querySelector('.tracks a[aria-current="page"]').hash === ${JSON.stringify(track.href)}`);
+      assert.equal(await page.run('document.querySelectorAll(".card").length'), 6, track.title);
+      await page.run(`document.querySelector('.card[href="#/lesson/${demos[i]}"]').click()`);
+      await page.until(`document.querySelector('.lesson-head .back')?.hash === ${JSON.stringify(track.href)}`);
+      await page.press('Послухати з гуртом');
+      await page.until('document.querySelector(".ribbon") && __loudness() > 0.01');
+      if (track.id === 'fingerstyle') {
+        assert.ok(await page.run(`[...document.querySelectorAll('.stroke-finger')].some((mark) => mark.textContent === 'p')`));
+      } else if (track.id === 'metal') {
+        assert.ok(await page.run('document.querySelector(".ribbon").querySelectorAll(".beam").length >= 16'));
+      } else if (track.id === 'jazz') {
+        assert.equal(await page.run('document.querySelector(".swing-mark").textContent'), 'Свінг');
+      }
+      await page.open(track.href);
+    }
+    const l = lesson('metal-sixteenths');
+    await page.open(`#/lesson/${l.id}`);
+    await page.playAt(60);
+    const length = await perform(page, l, 60, 0.04);
+    await page.until('document.querySelector(".score-number")', length + 2000);
+    assert.equal(await page.text('.score-number'), '100 %');
+    await page.open('#/metal');
+    assert.match(await page.text('.course-total'), /1\s*з 6/);
+  },
+
+  async 'тюнер і вибір входу'(page) {
+    await page.open('#/tuner');
+    await page.press('Увімкнути гітару');
+    await page.until(`document.querySelector('.input').dataset.state === 'on'`);
+    const asked = await page.run('__constraints.audio');
+    assert.deepEqual([asked.deviceId?.exact, asked.echoCancellation, asked.noiseSuppression, asked.autoGainControl], ['mtrack', false, false, false]);
+    await page.run(`void __play(${midi('A2') - 0.2}, undefined, 1.5)`);
+    await sleep(900);
+    assert.match(await page.text('.tuner-note'), /Ля \(A\)/);
+    assert.match(await page.text('.tuner .feedback'), /Нижче на (19|20|21) центів — підтягни/);
+    await page.shot('tuner');
+    await sleep(900);
+    await page.run(`void __play(${midi('E4')}, undefined, 1.5)`);
+    await page.until(`document.querySelector('.tuner .feedback').innerText === 'Настроєно'`);
+    await page.until(`document.querySelector('.tuner-count').textContent === 'Підтверджено 1 з 6 струн'`);
+    await page.run(`document.querySelectorAll('.string-buttons button')[2].click()`);
+    assert.equal(await page.text('.tuner-note'), 'Ля (A)');
+    assert.equal(await page.run(`document.querySelector('.string-buttons button').getAttribute('aria-pressed')`), 'false');
+    await page.press('Автовибір');
+    assert.equal(await page.run(`document.querySelector('.string-buttons button').getAttribute('aria-pressed')`), 'true');
+    await page.open('#/sound');
+    await page.run(`void __play(${midi('G3')}, undefined, 1.5)`);
+    await page.until(`/Чую Соль \\(G\\)/.test(document.querySelector('.sound .feedback').innerText)`);
+    assert.equal(await page.run(`document.querySelectorAll('.meter-row')[1].classList.contains('in-use')`), true, 'має слухати вхід 2');
+    await page.shot('sound');
+    await page.run(`__stream.getTracks()[0].dispatchEvent(new Event('ended'))`);
+    assert.match(await page.text('.trouble'), /відключився/);
+    assert.match(await page.text('.input'), /Немає звуку/);
+    await page.press('Спробувати ще раз');
+    await page.until(`document.querySelector('.input').dataset.state === 'on'`);
+  },
+
+  async 'читання нот з однією помилкою'(page) {
+    await page.open('#/lesson/f-sharp');
+    let missed;
+    await page.press('Почати');
+    for (let i = 0; i < 12; i++) {
+      const name = await page.until(READ_NOTE);
+      if (i === 3) {
+        missed = name;
+        await page.run(`void __play(${midi(name) + 2}, undefined, 0.4)`);
+        await page.until(`document.querySelector('.big-note')?.dataset.status === 'bad'`);
+        assert.match(await page.text('.feedback'), /лад|струн|Прозвучало/);
+        assert.equal(await page.run(`document.querySelector('.hand').classList.contains('shown')`), true, 'рука має підказати');
+        await page.shot('notes-wrong');
+        await sleep(400);
+      }
+      await page.run(`void __play(${midi(name)}, undefined, 0.4)`);
+      await page.until(`document.querySelector('.big-note')?.dataset.status === 'ok'`);
+      if (i === 5) await page.shot('notes-right');
+      await page.until(`document.querySelector('.big-note')?.dataset.status !== 'ok'`);
+    }
+    await page.until(`document.querySelector('.score-number')`);
+    assert.equal(await page.text('.score-number'), '92 %');
+    await page.shot('notes-result');
+    await page.press('Повторити складні ноти');
+    for (let i = 0; i < 4; i++) {
+      assert.equal(await page.until(READ_NOTE), missed);
+      await page.run(`void __play(${midi(missed)}, undefined, 0.4)`);
+      await page.until(`document.querySelector('.big-note')?.dataset.status === 'ok'`);
+      await page.until(`document.querySelector('.big-note')?.dataset.status !== 'ok'`);
+    }
+    assert.match(await page.text('.result'), /4 з 4/);
+    await page.open('#/');
+    assert.equal(await page.text('.goal-status strong'), '1');
+    assert.match(await page.text('.card[href="#/lesson/f-sharp"]'), /92 %/);
+  },
+
+  async 'з нуля: струни, пальці, пояснення помилок'(page) {
+    const play = (name) => page.run(`void __play(${midi(name)}, undefined, 0.4)`);
+    const done = (n) => page.until(`document.querySelectorAll('.targets .done').length === ${n}`);
+    const down = () => page.run(`[...document.querySelectorAll('.finger.down .finger-number')].map((t) => t.textContent).join()`);
+    const answer = (text) => page.until(`document.querySelector('.feedback').innerText.includes(${JSON.stringify(text)})`);
+
+    await page.open('#/lesson/zero-guitar');
+    await page.press('Далі'); // електрогітара: є ще крок про датчики й ручки
+    await page.press('Далі');
+    await page.press('Далі');
+    await page.press('Відкрити тюнер');
+    await page.until(`document.querySelector('.tuner')`);
+    await page.press('Увімкнути гітару');
+    await page.until(`document.querySelector('.input').dataset.state === 'on'`);
+    await page.run(`document.querySelector('.back').click()`);
+    await page.until(`document.querySelector('h1').innerText === 'Спершу настрой'`);
+    await page.press('Далі');
+    for (const [i, name] of ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'].entries()) {
+      if (i === 2) {
+        await play('G3');
+        await answer('Схоже на 3 струну, а треба 4');
+      }
+      await sleep(350);
+      await play(name);
+      await done(i + 1);
+    }
+    await page.press('Далі: Права рука');
+    await page.until(`document.querySelector('h1').innerText === 'Медіатор'`);
+
+    await page.open('#/lesson/zero-left');
+    await page.press('Далі');
+    await page.press('Далі');
+    for (const [i, name] of ['F4', 'F#4', 'G4', 'G#4'].entries()) {
+      assert.equal(await down(), String(i + 1));
+      if (i === 2) {
+        await sleep(350);
+        await play('F#4');
+        await answer('Пересунь палець на 1 лад до корпусу');
+        await page.shot('zero-wrong');
+        await sleep(350);
+        await play('E4');
+        await answer('Притисни сильніше');
+      }
+      await sleep(350);
+      await play(name);
+      await done(i + 1);
+    }
+    await page.shot('zero-done');
+    await page.press('Далі: Мі, Фа, Соль');
+    await page.open('#/');
+    assert.match(await page.text('.course-total'), /2\s*з 30/);
+    assert.equal(await page.run(`document.querySelectorAll('.week .on').length`), 1);
+    await page.shot('home-progress');
+  },
+
+  async 'гітара в навушниках: вмикання, колонки, висмикнуті навушники'(page) {
+    const on = () => page.run(`document.querySelector('.monitor-menu').classList.contains('is-on')`);
+    const loud = async () => {
+      await page.run(`void __play(${midi('A3')}, undefined, 0.8)`);
+      await sleep(450);
+      return page.run('__loudness()');
+    };
+    const flip = () => page.run(`document.querySelector('.monitor-menu input[role=switch]').click()`);
+
+    await page.run('__noInterface = true');
+    await page.run(`document.querySelector('.monitor-menu summary').click()`);
+    await page.shot('monitor-off');
+    await flip();
+    await page.until(`/засвистить/.test(document.querySelector('.monitor-message').innerText)`);
+    assert.equal(await on(), false, 'у колонки без дозволу не граємо');
+    assert.equal(await page.run(`document.querySelector('.monitor-menu input[role=switch]').checked`), false);
+    await page.shot('monitor-risky');
+    assert.ok((await loud()) < 1e-4, 'поки не дозволено — тиша');
+
+    await page.run(`__plug('External Headphones (Built-in)')`);
+    await page.until(`document.querySelector('.monitor-menu .monitor-message').innerText === ''`);
+    await page.until(`document.querySelector('.monitor-menu').classList.contains('is-on')`);
+    const clean = await loud();
+    assert.ok(clean > 0.01, `гітари не чути: ${clean}`);
+    await sleep(900);
+    await page.press('Рок');
+    await page.shot('monitor-rock');
+    assert.ok((await loud()) > 0.01);
+    assert.match(await page.text('.monitor-menu .monitor > .muted'), /Затримка близько \d+ мс/);
+
+    await page.run(`__plug('MacBook Air Speakers (Built-in)')`);
+    await page.until(`!document.querySelector('.monitor-menu').classList.contains('is-on')`);
+    assert.match(await page.text('.monitor-menu .monitor-message'), /Speakers/);
+    await sleep(700);
+    assert.ok((await loud()) < 1e-4, 'навушники висмикнуто — тиша');
+    await page.run(`__plug('External Headphones (Built-in)')`);
+    await page.until(`document.querySelector('.monitor-menu').classList.contains('is-on')`);
+
+    // Рок у навушниках не заважає розпізнаванню.
+    await page.open('#/lesson/three-notes');
+    await page.press('Вчити у своєму темпі');
+    for (const [i, n] of parseBars(lesson('three-notes').bars, 4).slice(0, 8).entries()) {
+      await page.until(`document.querySelectorAll('.note.is-ok').length === ${i}`);
+      await page.run(`void __play(${n.midi}, undefined, 0.3)`);
+      await sleep(220);
+    }
+    await page.until(`document.querySelectorAll('.note.is-ok').length === 8`);
+    await page.run(`document.querySelector('.monitor-menu').open = true`);
+    await page.shot('monitor-stage');
+    await page.send('Page.reload');
+    await page.until(`document.querySelector('.input')?.dataset.state === 'on'`);
+    await page.open('#/sound');
+    assert.equal(await page.run(`document.querySelector('.panel .presets [aria-pressed=true]').innerText`), 'Рок', 'звук має запам’ятатися');
+    // Гітара в інтерфейсі, а звук іде в комп'ютер: підказуємо вихід інтерфейсу.
+    await page.run(`document.querySelector('.panel .nearby').click()`);
+    await page.until(`document.querySelector('.panel .monitor select').value === 'mtrack-out' && __ctx.sinkId === 'mtrack-out'`);
+    await page.run(`document.querySelector('.panel .monitor input[role=switch]').click()`);
+    await page.until(`document.querySelector('.monitor-menu').classList.contains('is-on')`);
+    assert.ok((await loud()) > 0.01, 'M-Track Solo: без питань про колонки');
+    await page.shot('monitor-sound');
+  },
+
+  async 'підсилювач: затримка, гучність, запас до перевантаження'(page) {
+    const rows = await page.run(`(async () => {
+      const { createRig, loadRig, PRESETS, presetOf } = await import('/src/rig.js');
+      const { pluck } = await import('/src/pluck.js');
+      const rate = 48000;
+      const render = async (wave, set) => {
+        const ctx = new OfflineAudioContext(2, wave.length, rate);
+        await loadRig(ctx);
+        const rig = createRig(ctx);
+        rig.set(set, true);
+        const buffer = ctx.createBuffer(1, wave.length, rate);
+        buffer.copyToChannel(wave, 0);
+        const source = new AudioBufferSourceNode(ctx, { buffer });
+        source.connect(rig.input);
+        rig.output.connect(ctx.destination);
+        source.start();
+        const out = await ctx.startRendering();
+        return [out.getChannelData(0), out.getChannelData(1)];
+      };
+      const phrase = (gain) => {
+        const x = new Float32Array(rate * 4);
+        [45, 52, 57, 60, 64, 67].forEach((m, i) => pluck(440 * 2 ** ((m - 69) / 12), rate, 0.6, { gain }).forEach((v, k) => { x[Math.round((0.2 + i * 0.6) * rate) + k] += v; }));
+        return x;
+      };
+      const rms = (x) => Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length);
+      const rows = [];
+      for (const p of PRESETS) {
+        const base = { preset: p.id, drive: p.drive, space: p.space, volume: 50 };
+        const usual = await render(phrase(0.35), base);
+        const hot = await render(phrase(0.95), { ...base, volume: 100 });
+        // Затримка: коли з'являється звук після різкого початку. Порівнюємо зі входом.
+        const burst = new Float32Array(rate);
+        for (let i = 24000; i < 26000; i++) burst[i] = 0.4 * Math.sin((2 * Math.PI * 440 * (i - 24000)) / rate);
+        const dry = await render(burst, { ...base, space: 0 });
+        const first = (x, part) => { const top = x.reduce((m, v) => Math.max(m, Math.abs(v)), 0); return x.findIndex((v) => Math.abs(v) > top * part); };
+        const silence = await render(new Float32Array(rate), base);
+        rows.push({ id: p.id, loud: 20 * Math.log10(rms(usual[0]) / rms(phrase(0.35))), peak: Math.max(...usual.map((c) => c.reduce((m, v) => Math.max(m, Math.abs(v)), 0))), hot: Math.max(...hot.map((c) => c.reduce((m, v) => Math.max(m, Math.abs(v)), 0))), ms: ((first(dry[0], 0.25) - first(burst, 0.25)) / rate) * 1000, silence: rms(silence[0]), bad: usual[0].some(Number.isNaN) });
+      }
+      return rows;
+    })()`);
+    const table = rows.map((r) => `${r.id}: ${r.loud.toFixed(1)} дБ, ${r.ms.toFixed(1)} мс, пік ${r.peak.toFixed(2)}/${r.hot.toFixed(2)}`).join('; ');
+    for (const r of rows) {
+      assert.equal(r.bad, false);
+      assert.ok(Math.abs(r.loud) < 4, `гучність стрибає: ${table}`);
+      assert.ok(r.ms < 4, `затримка: ${table}`);
+      assert.ok(r.hot <= 0.851, `вище стелі: ${table}`);
+      assert.ok(r.silence < 1e-4, `шум у тиші: ${table}`);
+    }
+    return table;
+  },
+
+  async 'приклади: акустика, чистий страт і блюз'(page) {
+    const rows = await page.run(`(async () => {
+      const { createVoice, loadRig } = await import('/src/rig.js');
+      const { renderNote, VOICES } = await import('/src/string.js');
+      const { pluck } = await import('/src/pluck.js');
+      const rate = 48000;
+      const rms = (x) => Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length);
+      const top = (x) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+      const phrase = (make) => {
+        const x = new Float32Array(rate * 3);
+        [45, 52, 57, 60, 64, 69].forEach((m, i) => make(m, i).forEach((v, k) => { if (k < 0.5 * rate) x[Math.round((0.1 + i * 0.45) * rate) + k] += v * Math.min(1, (0.5 * rate - k) / 960); }));
+        return x;
+      };
+      const old = phrase((m) => pluck(440 * 2 ** ((m - 69) / 12), rate, 1, { gain: 0.45, noise: 0.12 }));
+      const rows = { old: { loud: 20 * Math.log10(rms(old)), peak: top(old) } };
+      for (const name of Object.keys(VOICES)) {
+        const ctx = new OfflineAudioContext(2, old.length, rate);
+        await loadRig(ctx);
+        const chain = createVoice(ctx, VOICES[name]);
+        chain.output.connect(ctx.destination);
+        const wave = phrase((m, i) => renderNote(m, rate, VOICES[name].body, i % 3, 1));
+        const buffer = ctx.createBuffer(1, wave.length, rate);
+        buffer.copyToChannel(wave, 0);
+        const source = new AudioBufferSourceNode(ctx, { buffer });
+        source.connect(chain.input);
+        source.start();
+        const out = (await ctx.startRendering()).getChannelData(0);
+        rows[name] = { loud: 20 * Math.log10(rms(out)), peak: top(out), bad: out.some(Number.isNaN) };
+      }
+      return rows;
+    })()`);
+    const table = Object.entries(rows).map(([k, r]) => `${k}: ${r.loud.toFixed(1)} дБ, пік ${r.peak.toFixed(2)}`).join('; ');
+    for (const name of ['acoustic', 'blues']) {
+      assert.equal(rows[name].bad, false);
+      assert.ok(Math.abs(rows[name].loud - rows.old.loud) < 3, `гучність не як раніше: ${table}`);
+      assert.ok(rows[name].peak <= 0.851, `вище стелі: ${table}`);
+    }
+
+    // Блюзовий приклад у справжній апці теж звучить.
+    await page.open('#/lesson/blues-head');
+    await page.press('Послухати');
+    await page.until('__loudness() > 0.01'); // блюзовий приклад звучить
+    await page.press('Зупинити');
+    await page.open('#/lesson/bend-half');
+    await page.press('Послухати');
+    await page.until('__loudness() > 0.01'); // приклад підтяжки звучить
+    return table;
+  },
+
+  async 'калібрування, потім рівна гра на 100 %'(page) {
+    await page.open('#/sound');
+    await page.press('Увімкнути гітару');
+    await page.until(`document.querySelector('.input').dataset.state === 'on'`);
+    await page.press('Калібрувати');
+    await page.until('__clicks.length >= 14');
+    const clicks = await page.run('__clicks');
+    for (const t of clicks.slice(4)) await page.run(`void __play(${midi('E2')}, ${t + 0.03}, 0.6)`);
+    await page.until(`/Враховано затримку/.test(document.querySelector('#screen').innerText)`, 14000);
+    const said = /Враховано затримку \d+ мс/.exec(await page.text('#screen'))[0];
+    await page.run('__clicks.length = 0');
+    await page.open('#/lesson/pulse');
+    await page.playAt(120);
+    const length = await perform(page, lesson('pulse'), 120, 0.03);
+    await page.until(`document.querySelector('.score-number')`, length + 5000);
+    const counts = await page.text('.counts');
+    assert.equal(await page.text('.score-number'), '100 %', counts);
+    return said;
+  },
+
+  async 'Щедрик з метрономом: інша нота, запізнення, пропуск'(page) {
+    const l = lesson('shchedryk');
+    await page.open('#/lesson/shchedryk');
+    await page.playAt(110, 'Грати з метрономом');
+    const length = await perform(page, l, 110, 0.04, (_n, i) => (i === 4 ? { midi: midi('A4') } : i === 8 ? { late: 0.13 } : i === 12 ? { skip: true } : {}));
+    await sleep(length * 0.62);
+    await page.shot('play-middle');
+    await page.until(`document.querySelector('.score-number')`, length + 5000);
+    await sleep(700);
+    await page.shot('play-result');
+    const counts = (await page.text('.counts')).replace(/\s+/g, ' ');
+    assert.match(counts, /29 точно 1 пізно 1 інша нота 1 пропущено/);
+    assert.equal(await page.text('.score-number'), '92 %');
+    await page.press('Показати помилки');
+    await page.until(`document.querySelectorAll('.canvas.scrolls .note.is-ok').length === 29`);
+    await page.shot('play-review');
+    await page.open('#/');
+    assert.match(await page.text('#screen'), /92 % · 110 BPM/);
+  },
+
+  async 'мелодія у своєму темпі та приклад'(page) {
+    await page.open('#/lesson/three-notes');
+    await page.press('Послухати');
+    await page.until('__loudness() > 0.01'); // приклад звучить
+    await page.until(`__clicks.length === 32`);
+    await sleep(500);
+    await page.press('Зупинити');
+    await page.press('Почати');
+    const notes = parseBars(lesson('three-notes').bars, 4);
+    for (const [i, n] of notes.entries()) {
+      await page.until(`document.querySelectorAll('.note.is-ok').length === ${i}`);
+      await page.run(`void __play(${n.midi}, undefined, 0.3)`);
+      await sleep(220);
+    }
+    await page.until(`document.querySelector('.score-number')`);
+    assert.equal(await page.text('.score-number'), '100 %');
+    await page.shot('free-result');
+  },
+};
+
+Object.assign(scenarios, {
+  async 'блюз: мелодія шафлом під гурт'(page) {
+    const l = lesson('blues-head');
+    await page.open('#/lesson/blues-head');
+    await page.playAt(110, 'Грати з метрономом', 'Гурт');
+    const length = await perform(page, l, 110, 0.04);
+    await sleep(length * 0.4);
+    await page.shot('blues-play');
+    await page.until(`document.querySelector('.score-number')`, length + 5000);
+    assert.equal(await page.text('.score-number'), '100 %', await page.text('.counts'));
+  },
+
+  async 'блюз: підтяжки, одна недотягнута'(page) {
+    await page.open('#/lesson/bend-full');
+    await page.press('Почати');
+    await page.until(`document.querySelector('.input').dataset.state === 'on'`);
+    for (let i = 0; i < 8; i++) {
+      await page.run(`void __play(${midi('D4')}, undefined, 1.2, ${i === 2 ? 1.4 : 2})`);
+      if (i === 3) (await sleep(1000), await page.shot('bend-take'));
+      await page.until(i < 7 ? `document.querySelectorAll('.rounds [data-status="ok"], .rounds [data-status="bad"]').length === ${i + 1}` : `document.querySelector('.score-number')`);
+      if (i === 2) assert.match(await page.text('.feedback'), /Недотягнуто на (5|6|7)\d центів/);
+    }
+    assert.equal(await page.text('.score-number'), '88 %');
+    await page.shot('bend-result');
+  },
+
+  async 'блюз: джем, одна зміна акорду повз'(page) {
+    await page.open('#/lesson/jam-changes');
+    await page.press('1 квадрат');
+    await page.setTempo(130);
+    await page.press('Почати');
+    await page.until('__clicks.length === 4');
+    const beat = 60 / 130;
+    const zero = (await page.run('__clicks[0]')) + 4 * beat + 0.04;
+    const roots = ['A3', null, 'C4', null, 'D4', null, 'A3', null, 'E4', 'Eb4', 'A3', 'E4'];
+    for (const [bar, name] of roots.entries()) {
+      if (name) await page.run(`void __play(${midi(name)}, ${zero + bar * 4 * beat}, 0.4)`);
+      await page.run(`void __play(${midi('G4')}, ${zero + (bar * 4 + 2) * beat}, 0.4)`);
+    }
+    await sleep(52 * beat * 450);
+    await page.shot('jam-middle');
+    await page.until(`document.querySelector('.score-number')`, 52 * beat * 1000);
+    assert.equal(await page.text('.score-number'), '86 %', await page.text('.result'));
+    assert.match(await page.text('.result'), /6 з 7 разів/);
+    await sleep(600);
+    await page.shot('jam-result');
+    await page.open('#/blues');
+    assert.match(await page.text('#screen'), /86 % · 130 BPM/);
+  },
+});
+
+Object.assign(scenarios, {
+  async 'вивчення фразами: слухати, з підказкою, з пам’яті, склеїти'(page) {
+    const notes = parseBars(lesson('c-major').bars, 4);
+    const label = () => page.text('.streak');
+    const play = async (from, to, { wrongAt = -1 } = {}) => {
+      for (let i = from; i < to; i++) {
+        await page.until(`document.querySelectorAll('.note.is-ok').length === ${i - from}`);
+        if (i === wrongAt) {
+          await page.run(`void __play(${notes[i].midi + 2}, undefined, 0.3)`);
+          await page.until(`document.querySelector('.feedback').dataset.status === 'bad'`);
+          await sleep(300);
+        }
+        await page.run(`void __play(${notes[i].midi}, undefined, 0.3)`);
+        await sleep(220);
+      }
+    };
+    await page.open('#/lesson/c-major');
+    await page.press('Вчити фразами');
+    await page.until(`document.querySelector('.streak')?.textContent === 'Слухай: фраза 1 з 2'`);
+    await page.until('__loudness() > 0.01'); // апка грає фразу
+    await page.run(`void __play(${notes[0].midi}, undefined, 0.3)`); // поки звучить приклад, гра не рахується
+    await sleep(400);
+    assert.equal(await page.run(`document.querySelectorAll('.note.is-ok').length`), 0);
+    await page.until(`document.querySelector('.streak')?.textContent === 'З підказкою: фраза 1 з 2'`, 15000);
+
+    // З підказкою, з однією помилкою: крок повторюється.
+    await play(0, 8, { wrongAt: 2 });
+    await page.until(`document.querySelector('.feedback').textContent === 'Ще раз, тепер без помилок'`);
+    await page.until(`document.querySelectorAll('.note.is-ok').length === 0`);
+    await play(0, 8);
+    await page.until(`document.querySelector('.streak')?.textContent === 'З пам’яті: фраза 1 з 2'`);
+    // З пам'яті ноти сховано, рука не підказує.
+    assert.ok(await page.run(`document.querySelector('.canvas').classList.contains('from-memory')`));
+    assert.equal(await page.run(`getComputedStyle(document.querySelector('.block .block-fret')).visibility`), 'hidden');
+    await page.shot('learn-memory');
+    await play(0, 8);
+
+    await page.until(`document.querySelector('.streak')?.textContent === 'Слухай: фраза 2 з 2'`);
+    await page.until(`document.querySelector('.streak')?.textContent === 'З підказкою: фраза 2 з 2'`, 15000);
+    await play(8, 16);
+    await page.until(`document.querySelector('.streak')?.textContent === 'З пам’яті: фраза 2 з 2'`);
+    await play(8, 16);
+    await page.until(`document.querySelector('.streak')?.textContent === 'З пам’яті: уся мелодія'`);
+    await play(0, 16);
+    await page.until(`document.querySelector('.overlay:not([hidden]) h2')`);
+    assert.equal(await page.text('.overlay h2'), 'Мелодію вивчено');
+    await page.shot('learn-done');
+    assert.equal(await label(), '');
+  },
+});
+
+const started = Date.now();
+const AT_ONCE = 5; // більше копій апки заважали б одна одній і збивали б такт
+const queue = Object.entries(scenarios).filter(([name]) => name.includes(only));
+const results = [];
+const runNext = async () => {
+  for (let next = queue.pop(); next; next = queue.pop()) results.push(await attempt(next));
+};
+
+async function attempt([name, scenario]) {
+  let page;
+  try {
+    page = await launch(shots);
+    const note = await scenario(page);
+    assert.deepEqual(page.problems, [], 'помилки в консолі');
+    return [true, name + (note ? ` (${note})` : '')];
+  } catch (err) {
+    return [false, `${name}\n    ${err.message.replaceAll('\n', '\n    ')}\n    консоль: ${page?.problems.join('; ') || 'чисто'}`];
+  } finally {
+    await page?.close();
+  }
+}
+await Promise.all(Array.from({ length: AT_ONCE }, runNext));
+for (const [ok, text] of results) console.log(ok ? '✔' : '✖', text);
+console.log(`${((Date.now() - started) / 1000).toFixed(0)} с`);
+process.exit(results.every(([ok]) => ok) ? 0 : 1);

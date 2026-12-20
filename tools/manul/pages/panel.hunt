@@ -1,0 +1,17 @@
+@page: Тестова гітара
+@context: Панель, яку додає лише тестовий запуск: грає ноту у вхід 2 (як гітара в M-Track Solo), вмикає й висмикує навушники, показує, чи звучить вихід і скільки нот зараховано.
+@export: Fresh, Play, Note
+
+STEP Fresh:
+    CLICK the 'Скинути все' button
+    WAIT FOR 'Скинуто' to be visible
+
+STEP Play:
+    FILL 'Нота' field with '{note}'
+    CLICK the 'Зіграти' button
+    WAIT FOR '{count} поспіль' to be visible
+
+STEP Note:
+    FILL 'Нота' field with '{note}'
+    CLICK the 'Зіграти' button
+    WAIT FOR 'Зараховано: {count}' to be visible

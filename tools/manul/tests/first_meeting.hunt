@@ -1,0 +1,56 @@
+@title: перша зустріч зі стратом
+@context: Новачок із електрогітарою бачить страт, датчики й ручки; з акустичною цей крок зникає. Потім апка чує кожну струну.
+@tags: smoke
+@import: * from '../lib/env.hunt'
+
+STEP 1: Відкрити перший урок
+    NAVIGATE to {app}/#/
+    USE Тестова гітара.Fresh
+    CLICK the 'Почати' link
+    VERIFY that 'Це твоя гітара' is present
+    VERIFY that 'Електрогітара' is present
+
+STEP 2: Електрогітара: датчики, ручки й перемикач
+    CLICK the 'Далі' button
+    VERIFY that 'Датчики, ручки й перемикач' is present
+    VERIFY that 'Ручка, найближча до струн, — гучність' is present
+
+STEP 3: Акустична: кроку про датчики немає
+    CLICK the 'Назад' button
+    CLICK the 'Акустична' radio
+    CLICK the 'Далі' button
+    VERIFY that 'Струни рахують від тонкої' is present
+    CLICK the 'Назад' button
+    CLICK the 'Електрогітара' radio
+
+STEP 4: Вдарити кожну струну
+    CLICK the 'Далі' button
+    CLICK the 'Далі' button
+    CLICK the 'Далі' button
+    CLICK the 'Далі' button
+    VERIFY that 'Вдар кожну струну' is present
+    CLICK the 'Увімкнути гітару' button
+    # Чекаємо на підказку й лічильник, а не на назву струни: назви всіх шести є в списку нот від початку (для екранних читачів).
+    WAIT FOR 'Увімкни гітару, і апка почне слухати' to be hidden
+    FILL 'Нота' field with 'E2'
+    CLICK the 'Зіграти' button
+    WAIT FOR '1 з 6 зіграно' to be visible
+    FILL 'Нота' field with 'A2'
+    CLICK the 'Зіграти' button
+    WAIT FOR '2 з 6 зіграно' to be visible
+    FILL 'Нота' field with 'D3'
+    CLICK the 'Зіграти' button
+    WAIT FOR '3 з 6 зіграно' to be visible
+    FILL 'Нота' field with 'G3'
+    CLICK the 'Зіграти' button
+    WAIT FOR '4 з 6 зіграно' to be visible
+    FILL 'Нота' field with 'B3'
+    CLICK the 'Зіграти' button
+    WAIT FOR '5 з 6 зіграно' to be visible
+    FILL 'Нота' field with 'E4'
+    CLICK the 'Зіграти' button
+    WAIT FOR 'Чудово, все почуто' to be visible
+    VERIFY that 'Чудово, все почуто' is present
+    VERIFY that 'Далі: Права рука' is present
+
+DONE.
