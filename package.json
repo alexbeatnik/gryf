@@ -19,7 +19,8 @@
     "electron": "^45.8.1",
     "electron-builder": "^26.18.0"
   },
-  "author": "Гриф",
+  "author": "Олексій Поляков",
+  "license": "Apache-2.0",
   "build": {
     "appId": "app.gryf.guitar",
     "productName": "Гриф",
