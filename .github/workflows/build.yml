@@ -1,0 +1,78 @@
+# Кожен пуш: тести, збірка dmg та exe і перевірка, що обидва встановлюються й запускаються.
+# Тег v* ще й викладає ці файли релізом.
+name: Збірка
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: mac, file: dmg }
+          - { os: windows-latest, target: win, file: exe }
+    name: ${{ matrix.file }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Тег збігається з версією в package.json
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:${{ matrix.target }} -- --publish never
+
+      - name: Запустити апку з dmg
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach dist/*.dmg -mountpoint "$RUNNER_TEMP/gryf" -nobrowse -quiet
+          codesign --verify --deep "$RUNNER_TEMP/gryf/Гриф.app"
+          node tools/release/smoke.mjs "$RUNNER_TEMP/gryf/Гриф.app/Contents/MacOS/Гриф"
+      - name: Встановити exe й запустити апку
+        if: runner.os == 'Windows'
+        run: |
+          Start-Process -Wait -FilePath (Get-Item dist\*.exe).FullName -ArgumentList '/S'
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Гриф.exe' | Select-Object -First 1
+          if (-not $exe) { Write-Output '::error::Після встановлення апки немає на місці'; exit 1 }
+          node tools/release/smoke.mjs $exe.FullName
+
+      - uses: actions/upload-artifact@v7
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          name: ${{ matrix.file }}
+          path: dist/*.${{ matrix.file }}
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Реліз
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Викласти реліз
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "Гриф ${version%.0}" --notes-file .github/release-notes.md
