@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { KIND_LABEL, LESSONS } from '../app/src/lessons.js';
-import { parseBars } from '../app/src/score.js';
+import { parseBars, splitPhrases } from '../app/src/score.js';
 import { OPEN_CHORDS, parseChord, parseNote, positionFor } from '../app/src/theory.js';
 
 test('id уроків не повторюються', () => {
@@ -13,6 +13,7 @@ test('гами проходять одну октаву й повертають�
     'scale-g': '2212221', 'scale-d': '2212221', 'scale-am-harmonic': '2122131',
     'scale-c-pent': '22323', 'scale-am-low': '32232', 'scale-am-high': '32232',
     'scale-a-blues': '321132', 'scale-dorian': '2122212', 'scale-phrygian': '1222122',
+    'scale-f': '2212221', 'scale-a': '2212221',
   };
   const scales = LESSONS.filter((l) => l.scale);
   assert.equal(scales.length, Object.keys(steps).length);
@@ -56,6 +57,8 @@ for (const l of LESSONS) {
       if (l.chords) assert.equal(l.chords.length, l.bars.length);
     }
     l.chords?.forEach(parseChord);
+    if (l.phrases) assert.equal(l.phrases.reduce((a, b) => a + b), l.bars.length, 'фрази мають покрити всі такти');
+    if (l.kind === 'melody') assert.ok(splitPhrases(parseBars(l.bars, l.beats, l.position), l.phrases).every((p) => p.to > p.from));
     if (l.bend) assert.equal(positionFor(parseNote(l.bend.from).midi, l.position).string, l.bend.string);
   });
 }

@@ -49,7 +49,7 @@ function progressPanel(store, week, onGoal) {
   );
 }
 
-export function homeScreen({ store }, track) {
+export function homeScreen({ store, updateNotice }, track) {
   const passed = (lesson) => (store.best(lesson.id)?.best ?? 0) >= PASS_PERCENT;
   const pending = track.lessons.filter((lesson) => !passed(lesson));
   const done = track.lessons.length - pending.length;
@@ -166,6 +166,7 @@ export function homeScreen({ store }, track) {
     destroy: () => clearTimeout(refresh),
     element: h(
       'div', { class: 'home' },
+      updateNotice,
       h('div', { class: 'home-overview' },
         h('section', { class: 'hero' },
           h('div', { class: 'hero-text' },

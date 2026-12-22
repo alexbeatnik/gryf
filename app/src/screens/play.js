@@ -42,6 +42,7 @@ export function playScreen({ engine, fretboard, store }, lesson) {
   let raf = 0;
   let gone = false;
   let score = null;
+  let sheetShown = false;
   const marks = new Map(); // позначки переживають перемикання між стрічкою й аркушем
 
   const article = h('article', { class: 'lesson' });
@@ -144,7 +145,7 @@ export function playScreen({ engine, fretboard, store }, lesson) {
               onclick: (event) => {
                 listen(note.midi, event.currentTarget, status);
                 caption.textContent = label;
-                fretboard.showHeard(note.midi);
+                fretboard.showHeard(note.midi, 'heard', note.name);
               },
             }, solfege(note.name)),
           ];
@@ -161,7 +162,7 @@ export function playScreen({ engine, fretboard, store }, lesson) {
     setStage(false);
     if (melody) {
       fretboard.showPattern(places.map((n) => ({
-        ...n.position, midi: n.midi, finger: n.finger,
+        ...n.position, name: n.name, midi: n.midi, finger: n.finger,
         strong: !lesson.scale || (n.midi - places[0].midi) % 12 === 0,
       })));
     }
@@ -235,6 +236,7 @@ export function playScreen({ engine, fretboard, store }, lesson) {
 
   function draw(sheet = store.settings.sheet) {
     score?.destroy?.();
+    sheetShown = sheet;
     const { names, hints } = store.settings;
     const common = { items, beats: lesson.beats, chords: lesson.chords, swing: lesson.swing, swingLabel: lesson.swingLabel, names: melody && names };
     score = sheet ? renderScore({ ...common, tab: hints, barsPerLine: window.innerWidth < 1000 ? 3 : 4 }) : createRibbon({ ...common, picking: lesson.picking });
@@ -292,6 +294,7 @@ export function playScreen({ engine, fretboard, store }, lesson) {
   function begin(next) {
     overlay.hidden = true;
     marks.clear();
+    if (sheetShown !== store.settings.sheet) draw(); // після розбору помилок на аркуші
     score.reset();
     run = { streak: 0, guide: 0, ...next };
     hud.say('');
@@ -335,10 +338,11 @@ export function playScreen({ engine, fretboard, store }, lesson) {
   function tick() {
     const beatNow = (engine.heardNow - run.startAt) / run.beat;
     if (beatNow < 0) {
+      // У прикладі відліку немає: клацання починаються разом із нотами.
       const count = Math.floor(beatNow + lesson.beats) + 1;
-      if (count > 0) hud.say(String(count), 'count');
+      if (count > 0 && run.type === 'tempo') hud.say(String(count), 'count');
     } else if (hud.feedback.dataset.status === 'count') {
-      hud.say(run.type === 'demo' ? 'Слухай і стеж за рукою' : '');
+      hud.say('');
     }
     score.moveTo(beatNow);
     hud.progress(beatNow / totalBeats);
@@ -559,6 +563,14 @@ export function playScreen({ engine, fretboard, store }, lesson) {
     }
   }
 
+  /** Ноти прикладу: коли від початку мелодії, яка висота й скільки звучить, у секундах. */
+  function soundsOf(from, to, beat) {
+    return notes.slice(from, to).map((n, i) => {
+      const start = sounds[from + i];
+      return { at: start * beat, midi: n.midi ?? RHYTHM_SAMPLE, seconds: (swingBeat(n.start + n.beats, lesson.swing) - start) * beat };
+    });
+  }
+
   /** Апка грає ноти кроку, стрічка й рука йдуть разом зі звуком. */
   function listenTo(s, then) {
     run.listening = true;
@@ -568,11 +580,10 @@ export function playScreen({ engine, fretboard, store }, lesson) {
     const from = sounds[s.from];
     const last = notes[s.to - 1];
     const end = swingBeat(last.start + last.beats, lesson.swing);
+    const plucks = soundsOf(s.from, s.to, beat);
+    engine.warm(plucks, voice);
     const startAt = engine.now + 0.4;
-    for (let i = s.from; i < s.to; i++) {
-      const n = notes[i];
-      engine.pluckAt(startAt + (sounds[i] - from) * beat, n.midi, (swingBeat(n.start + n.beats, lesson.swing) - sounds[i]) * beat, 0, voice);
-    }
+    for (const p of plucks) engine.pluckAt(startAt + p.at - from * beat, p.midi, p.seconds, 0, voice);
     hud.say(`Слухай і стеж за рукою`);
     run.guide = s.from;
     showHand(s.from);
@@ -700,14 +711,14 @@ export function playScreen({ engine, fretboard, store }, lesson) {
     const voice = voiceFor(lesson, store.settings.guitar);
     const backing = await prepareBand();
     if (gone || run || !score) return;
+    const plucks = soundsOf(0, notes.length, beat);
+    engine.warm(plucks, voice);
     const startAt = engine.now + 0.6;
     begin({ type: 'demo', startAt, beat });
     hud.say(melody ? 'Слухай і стеж за рукою' : 'Слухай');
     if (backing) engine.loop(backing, startAt, 1);
     else for (let b = 0; b < totalBeats; b++) engine.click(startAt + b * beat, b % lesson.beats === 0);
-    notes.forEach((n, i) => {
-      engine.pluckAt(startAt + sounds[i] * beat, n.midi ?? RHYTHM_SAMPLE, (swingBeat(n.start + n.beats, lesson.swing) - sounds[i]) * beat, 0, voice);
-    });
+    for (const p of plucks) engine.pluckAt(startAt + p.at, p.midi, p.seconds, 0, voice);
     tick();
   }
 

@@ -115,7 +115,7 @@ export function jamScreen({ engine, fretboard, store }, lesson) {
     run = null;
     cells.forEach((c) => (c.className = ''));
     if (r.notes < ENOUGH_NOTES * loops * 0.5) {
-      showIntro(h('div', { class: 'result' }, h('p', {}, r.notes ? `Почуто лише ${r.notes} нот. Цього замало, щоб оцінити соло: спробуй ще раз і грай сміливіше.` : 'Я не почула жодної ноти. Перевір індикатор рівня вгорі праворуч.')));
+      showIntro(h('div', { class: 'result' }, h('p', {}, r.notes ? `Почуто лише ${plural(r.notes, 'ноту', 'ноти', 'нот')}. Цього замало, щоб оцінити соло: спробуй ще раз і грай сміливіше.` : 'Я не почула жодної ноти. Перевір індикатор рівня вгорі праворуч.')));
       return;
     }
     const byScale = lesson.jam.goal === 'scale';
@@ -137,7 +137,7 @@ export function jamScreen({ engine, fretboard, store }, lesson) {
     );
   }
 
-  const onState = () => engine.state === 'error' && run && stop();
+  const onState = () => engine.state === 'error' && (run || preparing) && stop();
   engine.addEventListener('state', onState);
   fretboard.setArea({ ...lesson, view: [lesson.position - 2, lesson.position + 4] });
   showTempo(bpm);

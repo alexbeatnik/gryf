@@ -110,6 +110,8 @@ function openChord(names, fingers) {
 export const OPEN_CHORDS = {
   Em: openChord(['E2', 'B2', 'E3', 'G3', 'B3', 'E4'], [0, 2, 3, 0, 0, 0]),
   Am: openChord(['A2', 'E3', 'A3', 'C4', 'E4'], [0, 2, 3, 1, 0]),
+  C: openChord(['C3', 'E3', 'G3', 'C4', 'E4'], [3, 2, 0, 1, 0]),
+  G: openChord(['G2', 'B2', 'D3', 'G3', 'B3', 'G4'], [2, 1, 0, 0, 0, 3]),
 };
 
 /** «вказівний палець, 1 струна, 1 лад» */

@@ -145,6 +145,9 @@ export function bendScreen({ engine, fretboard, store }, lesson) {
     );
   }
 
+  // Гітару відключили посеред вправи: пояснення й кнопка, що це лагодить, — на сторінці уроку.
+  const onState = () => engine.state === 'error' && round && showIntro();
+  engine.addEventListener('state', onState);
   fretboard.setArea({ ...lesson, view: [lesson.position - 2, lesson.position + 4] });
   showIntro();
 
@@ -187,6 +190,7 @@ export function bendScreen({ engine, fretboard, store }, lesson) {
     onSpace: () => (round ? showIntro() : start()),
     destroy() {
       round = null;
+      engine.removeEventListener('state', onState);
       trouble.destroy();
     },
   };

@@ -109,6 +109,7 @@ export function engrave(root, items, { xOf, topOf }) {
     root.append(g);
     if (item.kind === 'rest') {
       g.append(rest(item.value, x, topOf(item)));
+      if (item.dotted) g.append(svg('circle', { cx: x + 12, cy: topOf(item) + 1.5 * GAP, r: 1.9, class: 'dot' }));
       continue;
     }
 

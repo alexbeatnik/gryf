@@ -767,6 +767,28 @@ main {
   background: var(--sheet);
 }
 
+.update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 14px 18px;
+  border: 1px solid var(--tint-line);
+  border-radius: 16px;
+  background: var(--tint);
+}
+.update p {
+  flex: 1 1 340px;
+}
+.update strong {
+  display: block;
+}
+.update .icon {
+  width: 16px;
+  height: 16px;
+}
+
 /* ---- Головна ---- */
 .home {
   display: grid;

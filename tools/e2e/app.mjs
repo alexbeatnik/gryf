@@ -1,6 +1,6 @@
 // Керує апкою через DevTools-протокол і підставляє синтетичну гітару замість мікрофона.
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import electron from 'electron';
@@ -105,10 +105,10 @@ addEventListener('DOMContentLoaded', () => {
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** panel — додати панель для manul; port — сталий порт DevTools, щоб manul знав, куди під'єднатися. */
-export async function launch(shotsDir, { panel = false, port = 0 } = {}) {
+export async function launch(shotsDir, { panel = false, port = 0, release = '' } = {}) {
   const profile = await mkdtemp(path.join(tmpdir(), 'gryf-e2e-'));
   const child = spawn(electron, [`--remote-debugging-port=${port}`, path.join(here, 'main.js')], {
-    env: { ...process.env, GRYF_E2E_PROFILE: profile },
+    env: { ...process.env, GRYF_E2E_PROFILE: profile, GRYF_E2E_RELEASE: release },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   // Якщо запускач упав чи його вбили, апка не має лишатися відкритою без нього.
@@ -201,6 +201,8 @@ export async function launch(shotsDir, { panel = false, port = 0 } = {}) {
       const { data } = await send('Page.captureScreenshot', { format: 'png' });
       await writeFile(path.join(shotsDir, `${name}.png`), Buffer.from(data, 'base64'));
     },
+    /** Які посилання апка відкрила б у браузері. */
+    opened: () => readFile(path.join(profile, 'opened.txt'), 'utf8').catch(() => ''),
     async close() {
       ws.close();
       const gone = new Promise((r) => child.once('exit', r));

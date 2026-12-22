@@ -23,6 +23,7 @@ export function soundScreen({ engine, store, returnTo }) {
   let cal = null;
   let calTimer = null;
   let clipTimer = null;
+  let gone = false;
 
   async function pickDevice() {
     const option = select.selectedOptions[0];
@@ -32,6 +33,7 @@ export function soundScreen({ engine, store, returnTo }) {
 
   async function refresh() {
     const on = engine.state === 'on';
+    if (cal && !on) endCalibration(); // гітару відключили: чекати на удари нема звідки
     const list = await engine.devices();
     select.replaceChildren(
       ...(list.length ? list : [{ deviceId: '', label: 'Немає пристроїв' }]).map((d) => h('option', { value: d.deviceId }, d.label || 'Мікрофон')),
@@ -65,6 +67,7 @@ export function soundScreen({ engine, store, returnTo }) {
 
   async function calibrate() {
     await engine.prepare();
+    if (cal || gone) return;
     const beat = 60 / CAL_BPM;
     const startAt = engine.now + 0.3;
     cal = { startAt, beat, diffs: [] };
@@ -178,6 +181,7 @@ export function soundScreen({ engine, store, returnTo }) {
       return undefined;
     },
     destroy() {
+      gone = true;
       clearTimeout(calTimer);
       clearTimeout(clipTimer);
       cal = null;

@@ -1,6 +1,7 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, session, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, net, protocol, session, shell, systemPreferences } from 'electron';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { findUpdate, RELEASES_PAGE } from './update.js';
 
 const ROOT = path.join(import.meta.dirname, '..', 'app');
 const ORIGIN = 'gryf://app';
@@ -58,6 +59,10 @@ ipcMain.handle('microphone:settings', () => {
   if (page) return shell.openExternal(page);
 });
 
+// Мережа — лише тут: сторінка апки нічого, крім власних файлів, відкрити не може.
+ipcMain.handle('update:check', () => findUpdate(app.getVersion(), (...args) => net.fetch(...args)));
+ipcMain.handle('update:open', () => shell.openExternal(RELEASES_PAGE));
+
 function buildMenu() {
   const mac = process.platform === 'darwin';
   Menu.setApplicationMenu(
@@ -65,6 +70,19 @@ function buildMenu() {
       ...(mac
         ? [{ label: app.name, submenu: [{ role: 'about', label: 'Про «Гриф»' }, { type: 'separator' }, { role: 'hide', label: 'Сховати' }, { role: 'quit', label: 'Завершити' }] }]
         : []),
+      // Без цього меню на Mac не працюють ⌘C, ⌘V і ⌘A у полі пошуку.
+      {
+        label: 'Редагування',
+        submenu: [
+          { role: 'undo', label: 'Скасувати' },
+          { role: 'redo', label: 'Повторити' },
+          { type: 'separator' },
+          { role: 'cut', label: 'Вирізати' },
+          { role: 'copy', label: 'Копіювати' },
+          { role: 'paste', label: 'Вставити' },
+          { role: 'selectAll', label: 'Вибрати все' },
+        ],
+      },
       {
         label: 'Вигляд',
         submenu: [
@@ -75,6 +93,7 @@ function buildMenu() {
           ...(app.isPackaged ? [] : [{ type: 'separator' }, { role: 'reload', label: 'Перезавантажити' }, { role: 'toggleDevTools', label: 'Інструменти розробника' }]),
         ],
       },
+      ...(mac ? [{ label: 'Вікно', submenu: [{ role: 'minimize', label: 'Згорнути' }, { role: 'close', label: 'Закрити' }] }] : []),
     ]),
   );
 }

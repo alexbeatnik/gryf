@@ -13,12 +13,13 @@ import { soundScreen } from './screens/sound.js';
 import { tunerScreen } from './screens/tuner.js';
 import { store } from './store.js';
 import { h, icon } from './ui.js';
+import { createUpdateNotice } from './update-notice.js';
 
 const engine = new AudioEngine();
 const fretboard = createFretboard();
 const neck = document.getElementById('neck');
 const screen = document.getElementById('screen');
-const app = { engine, fretboard, store, returnTo: null, showNeck: (on) => (neck.hidden = !on) };
+const app = { engine, fretboard, store, updateNotice: createUpdateNotice(), returnTo: null, showNeck: (on) => (neck.hidden = !on) };
 document.documentElement.dataset.platform = window.desktop?.platform ?? '';
 
 // ---- Шапка: розділи та індикатор входу ----

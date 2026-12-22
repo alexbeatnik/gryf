@@ -106,18 +106,21 @@ export function createFretboard() {
       hand.setAttribute('class', 'hand');
       strings.forEach((s) => s.classList.remove('target'));
     },
-    /** Постійна підказка: [{ string, fret, midi, finger?, strong? }]. */
+    /** Постійна підказка: [{ string, fret, midi, name?, finger?, strong? }]. */
     showPattern(places) {
-      pattern.replaceChildren(...places.filter(visible).map((p) => spot(p, `pattern${p.strong ? ' strong' : ''}${p.finger ? ` fill-f${p.finger}` : ''}`, nameOf(p.midi))));
+      pattern.replaceChildren(...places.filter(visible).map((p) => spot(p, `pattern${p.strong ? ' strong' : ''}${p.finger ? ` fill-f${p.finger}` : ''}`, p.name ? letterName(p.name) : nameOf(p.midi))));
     },
     /** Почута нота: струна здригається, місце світиться. */
-    showHeard(midi, status = 'heard') {
+    showHeard(midi, status = 'heard', name = null) {
       clearTimeout(timer);
       const rounded = Math.round(midi);
       const all = positionsOf(rounded, 24);
       const same = (p) => guide && p.string === guide.position.string && p.fret === guide.position.fret;
+      // Сі♭ в уроці має лишитися Сі♭, а не стати Ля♯.
+      const asked = name ?? (guide?.midi === rounded ? guide.name : null);
+      const text = asked ? letterName(asked) : nameOf(rounded);
       const home = all.find(same) ?? positionFor(rounded, area.position);
-      heard.replaceChildren(...all.filter(visible).map((p) => spot(p, home && p.string === home.string ? `main is-${status}` : 'echo', nameOf(rounded))));
+      heard.replaceChildren(...all.filter(visible).map((p) => spot(p, home && p.string === home.string ? `main is-${status}` : 'echo', text)));
       if (home) {
         strings[home.string - 1].animate([{ transform: 'translateY(0)' }, { transform: 'translateY(2.4px)' }, { transform: 'translateY(-2.4px)' }, { transform: 'translateY(0)' }], { duration: 70, iterations: 8 });
       }

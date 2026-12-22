@@ -32,7 +32,7 @@ export function notesScreen({ engine, fretboard, store }, lesson) {
     round = null;
     setStage(false);
     fretboard.hideHand();
-    fretboard.showPattern([...places.values()].map((p) => ({ ...p.position, midi: p.midi, finger: p.finger, strong: true })));
+    fretboard.showPattern([...places.values()].map((p) => ({ ...p.position, name: p.name, midi: p.midi, finger: p.finger, strong: true })));
   }
 
   function showIntro() {

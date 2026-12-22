@@ -9,6 +9,7 @@ const EMPTY = {
   practice: {}, // «2026-12-17» -> скільки вправ закінчено
   settings: { dailyGoal: 3, deviceId: null, deviceLabel: null, channel: 'auto', latency: {}, autoStart: false, sheet: false, names: true, hints: true,
     guitar: 'electric', // electric | acoustic: від цього залежать звук прикладів і поради
+    hiddenVersion: null, // про цю нову версію вже просили не нагадувати
     outputId: null, outputLabel: null, // null — куди вирішить система
     monitor: { preset: 'clean', volume: 50, drive: 0, space: 0, pair: null }, // pair — для яких входу й виходу ввімкнено
   },

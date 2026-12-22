@@ -262,15 +262,8 @@ export class AudioEngine extends EventTarget {
   pluckAt(time, midi, seconds, bend = 0, voice = 'acoustic', volume = 1) {
     // Три трохи різні удари по черзі й легкі відмінності в силі: так грає людина, а не машина.
     const variant = (this.round = (this.round + 1) % 3);
-    const length = Math.min(4, Math.ceil(seconds + (bend ? 0.6 : 0.1)));
-    const key = `${voice}:${midi}:${variant}:${length}`;
-    if (!this.samples.has(key)) {
-      const wave = renderNote(midi, this.ctx.sampleRate, VOICES[voice].body, variant, length);
-      const buffer = this.ctx.createBuffer(1, wave.length, this.ctx.sampleRate);
-      buffer.copyToChannel(wave, 0);
-      this.samples.set(key, buffer);
-    }
-    const source = new AudioBufferSourceNode(this.ctx, { buffer: this.samples.get(key) });
+    const buffer = this.#sample(midi, seconds, bend, voice, variant);
+    const source = new AudioBufferSourceNode(this.ctx, { buffer });
     if (bend) {
       source.detune.setValueAtTime(0, time + 0.25);
       source.detune.linearRampToValueAtTime(bend * 100, time + 0.6);
@@ -283,6 +276,26 @@ export class AudioEngine extends EventTarget {
     source.start(time);
     source.stop(time + seconds + 0.01);
     this.#track(source);
+  }
+
+  /**
+   * Порахувати звук нот до того, як призначати їм час: інакше на повільному комп'ютері
+   * початок прикладу минув би, поки ноти ще рахуються. notes — [{ midi, seconds }] у порядку гри.
+   */
+  warm(notes, voice) {
+    notes.forEach((n, i) => this.#sample(n.midi, n.seconds, 0, voice, (this.round + i + 1) % 3));
+  }
+
+  #sample(midi, seconds, bend, voice, variant) {
+    const length = Math.min(4, Math.ceil(seconds + (bend ? 0.6 : 0.1)));
+    const key = `${voice}:${midi}:${variant}:${length}`;
+    if (!this.samples.has(key)) {
+      const wave = renderNote(midi, this.ctx.sampleRate, VOICES[voice].body, variant, length);
+      const buffer = this.ctx.createBuffer(1, wave.length, this.ctx.sampleRate);
+      buffer.copyToChannel(wave, 0);
+      this.samples.set(key, buffer);
+    }
+    return this.samples.get(key);
   }
 
   silence() {

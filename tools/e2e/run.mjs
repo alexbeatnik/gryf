@@ -114,7 +114,7 @@ const scenarios = {
     await page.open('#/');
     assert.deepEqual(await visible(), ['Щедрик: головний мотив']);
     await page.open('#/blues');
-    assert.equal((await visible()).length, 17);
+    assert.equal((await visible()).length, TRACKS.find((t) => t.id === 'blues').lessons.length);
   },
 
   async 'збереження кроку й прослуховування ноти без мікрофона'(page) {
@@ -244,7 +244,7 @@ const scenarios = {
   async 'гами, інтервали й соло під гурт'(page) {
     await page.open('#/scales');
     await page.shot('scales');
-    assert.equal(await page.run('document.querySelectorAll(".card").length'), 14);
+    assert.equal(await page.run('document.querySelectorAll(".card").length'), 18);
     await page.open('#/lesson/scale-am-harmonic');
     await page.shot('scale-harmonic');
     assert.deepEqual(await page.run('[...document.querySelectorAll(".scale-step")].map(s => s.textContent)'), ['тон', '½ тону', 'тон', 'тон', '½ тону', '1½ тону', '½ тону']);
@@ -275,7 +275,7 @@ const scenarios = {
     for (const [i, track] of TRACKS.filter((t) => !['basics', 'scales', 'songs', 'blues'].includes(t.id)).entries()) {
       await page.run(`document.querySelector('.tracks a[href="${track.href}"]').click()`);
       await page.until(`document.querySelector('.tracks a[aria-current="page"]').hash === ${JSON.stringify(track.href)}`);
-      assert.equal(await page.run('document.querySelectorAll(".card").length'), 6, track.title);
+      assert.equal(await page.run('document.querySelectorAll(".card").length'), 7, track.title);
       await page.run(`document.querySelector('.card[href="#/lesson/${demos[i]}"]').click()`);
       await page.until(`document.querySelector('.lesson-head .back')?.hash === ${JSON.stringify(track.href)}`);
       await page.press('Послухати з гуртом');
@@ -296,7 +296,7 @@ const scenarios = {
     await page.until('document.querySelector(".score-number")', length + 2000);
     assert.equal(await page.text('.score-number'), '100 %');
     await page.open('#/metal');
-    assert.match(await page.text('.course-total'), /1\s*з 6/);
+    assert.match(await page.text('.course-total'), /1\s*з 7/);
   },
 
   async 'тюнер і вибір входу'(page) {
@@ -417,7 +417,7 @@ const scenarios = {
     await page.shot('zero-done');
     await page.press('Далі: Мі, Фа, Соль');
     await page.open('#/');
-    assert.match(await page.text('.course-total'), /2\s*з 30/);
+    assert.match(await page.text('.course-total'), new RegExp(`2\\s*з ${TRACKS[0].lessons.length}`));
     assert.equal(await page.run(`document.querySelectorAll('.week .on').length`), 1);
     await page.shot('home-progress');
   },
@@ -746,6 +746,57 @@ Object.assign(scenarios, {
   },
 });
 
+Object.assign(scenarios, {
+  async 'нова версія: сповіщення, посилання, більше не нагадувати'(page) {
+    const shown = `document.querySelector('.home .update:not([hidden])')`;
+    await page.until(shown);
+    assert.match(await page.text('.update'), /Вийшла нова версія 99\.0\.0/);
+    await page.shot('update');
+    await page.press('Завантажити');
+    await sleep(200);
+    assert.equal(await page.opened(), 'https://github.com/alexbeatnik/gryf/releases/latest\n');
+    await page.open('#/lesson/ode');
+    assert.equal(await page.run(`Boolean(document.querySelector('.update'))`), false, 'в уроці не заважає');
+    await page.open('#/');
+    await page.press('Сховати');
+    assert.equal(await page.run(`Boolean(${shown})`), false);
+    await page.send('Page.reload');
+    await page.until(`document.querySelector('.hero')`);
+    await sleep(500);
+    assert.equal(await page.run(`Boolean(${shown})`), false, 'про сховану версію не нагадуємо');
+  },
+
+  async 'приклад без відліку, бемолі на грифі, відключення посеред вправи'(page) {
+    await page.open('#/lesson/scale-f');
+    assert.deepEqual(await page.run(`[...document.querySelectorAll('.spot.pattern')].map((s) => s.textContent).filter((t) => /[♯♭]/.test(t))`), ['B♭']);
+    await page.press('Сі♭');
+    await page.until(`document.querySelector('.spot.main')?.textContent === 'B♭'`);
+
+    await page.open('#/lesson/pulse');
+    await page.run(`window.__said = new Set(); new MutationObserver(() => { const f = document.querySelector('.feedback'); if (f) __said.add(f.textContent); }).observe(document.body, { subtree: true, childList: true, characterData: true })`);
+    await page.press('Послухати');
+    await page.until('__loudness() > 0.01');
+    await sleep(1200);
+    assert.deepEqual(await page.run(`[...__said].filter((t) => /^\\d$|рукою/.test(t))`), []);
+    await page.press('Зупинити');
+
+    const unplug = `__stream.getTracks()[0].dispatchEvent(new Event('ended'))`;
+    await page.open('#/lesson/bend-half');
+    await page.press('Почати');
+    await page.until(`document.querySelector('.rounds')`);
+    await page.run(unplug);
+    await page.until(`document.querySelector('.trouble:not([hidden])')?.offsetHeight > 0`);
+    await page.press('Спробувати ще раз');
+    await page.until(`document.querySelector('.input').dataset.state === 'on'`);
+    await page.open('#/sound');
+    await page.press('Калібрувати');
+    await page.until(`document.querySelector('#screen').innerText.includes('Чотири клацання')`);
+    await page.run(unplug);
+    await page.until(`[...document.querySelectorAll('button')].find((b) => b.textContent === 'Калібрувати')?.disabled`);
+  },
+});
+scenarios['нова версія: сповіщення, посилання, більше не нагадувати'].release = 'v99.0.0';
+
 const started = Date.now();
 const AT_ONCE = 5; // більше копій апки заважали б одна одній і збивали б такт
 const queue = Object.entries(scenarios).filter(([name]) => name.includes(only));
@@ -757,7 +808,7 @@ const runNext = async () => {
 async function attempt([name, scenario]) {
   let page;
   try {
-    page = await launch(shots);
+    page = await launch(shots, { release: scenario.release });
     const note = await scenario(page);
     assert.deepEqual(page.problems, [], 'помилки в консолі');
     return [true, name + (note ? ` (${note})` : '')];
