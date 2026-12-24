@@ -2,6 +2,7 @@
 
 import { renderBacking } from '../backing.js';
 import { PASS_PERCENT } from '../lessons.js';
+import { levelAt, tempos, TOP } from '../levels.js';
 import { voiceFor } from '../string.js';
 import { explain } from '../coach.js';
 import { renderScore, renderValue } from '../notation.js';
@@ -9,7 +10,7 @@ import { createRibbon } from '../ribbon.js';
 import { Judge, learningSteps, parseBars, PITCH_TOLERANCE, splitPhrases, swingBeat } from '../score.js';
 import { describePlace, fullName, letterName, midiToName, OPEN_CHORDS, parseNote, solfege } from '../theory.js';
 import { h, icon, plural, segmented, toggle } from '../ui.js';
-import { createHud, lessonHeader, noteCard, notePreview, practiceFeedback, resultPanel, setStage, soundTrouble } from './shared.js';
+import { createHud, lessonHeader, levelPicker, noteCard, notePreview, notesGate, openLevel, practiceFeedback, resultPanel, rewards, setStage, soundTrouble, taskBanner } from './shared.js';
 
 const ms = (s) => Math.round(Math.abs(s) * 1000);
 const RHYTHM_SAMPLE = parseNote('A3').midi;
@@ -17,7 +18,7 @@ const VALUE_NAMES = { w: 'Ціла', h: 'Половинна', q: 'Чверть',
 const VALUE_BEATS = { w: '4 долі', h: '2 долі', q: '1 доля', e: 'пів долі', s: 'чверть долі' };
 const DOTTED_BEATS = { w: '6 долей', h: '3 долі', q: 'півтори долі', e: '¾ долі', s: '⅜ долі' };
 
-export function playScreen({ engine, fretboard, store }, lesson) {
+export function playScreen({ engine, fretboard, store }, lesson, asked) {
   const items = parseBars(lesson.bars, lesson.beats, lesson.position);
   const notes = items.filter((i) => i.kind !== 'rest');
   const sounds = notes.map((n) => swingBeat(n.start, lesson.swing)); // коли кожна нота звучить, у долях
@@ -32,9 +33,13 @@ export function playScreen({ engine, fretboard, store }, lesson) {
   const trouble = soundTrouble(engine);
   const listen = notePreview(engine, store, lesson);
 
-  let mastered = store.best(lesson.id)?.best >= PASS_PERCENT;
-  const previousTempo = store.last(lesson.id)?.bpm;
-  let bpm = previousTempo ?? lesson.bpm;
+  // Темп і є рівень: що швидше, то вищий. Без вивчених нот зараховується лише базовий.
+  const { level: opened, missing } = openLevel(lesson, store, asked);
+  const mastered = () => store.level(lesson) > 0;
+  const levelNow = () => (missing.length ? 1 : levelAt(lesson, bpm));
+  const previous = store.last(lesson.id);
+  // Доки спробу не зараховано, лишаємо вибраний темп, інакше беремо темп рівня.
+  let bpm = !asked && previous?.bpm && !previous.level ? previous.bpm : tempos(lesson)[opened - 1];
   let mode = melody ? 'free' : 'tempo';
   let band = false;
   let run = null; // { type: 'tempo' | 'free' | 'learn' | 'demo', ... }
@@ -47,6 +52,7 @@ export function playScreen({ engine, fretboard, store }, lesson) {
 
   const article = h('article', { class: 'lesson' });
   const hud = createHud(showIntro);
+  const levels = h('div');
   const canvas = h('div', { class: 'canvas' });
   const overlay = h('div', { class: 'overlay', hidden: true });
 
@@ -98,12 +104,13 @@ export function playScreen({ engine, fretboard, store }, lesson) {
     const busy = Boolean(run);
     main.replaceChildren(icon(busy ? 'stop' : 'play'), busy ? 'Зупинити' : 'Почати');
     bpmText.textContent = `${bpm} уд/хв`;
+    levels.replaceChildren(levelPicker(lesson, store, { level: levelNow(), missing }));
     // Під час вивчення фразу можна переслухати.
     demo.disabled = busy && !(run.type === 'learn' && !run.listening && !run.waiting);
     slider.disabled = busy;
     modes?.querySelectorAll('input').forEach((input) => {
       input.disabled = busy;
-      if (input.value === 'recall') input.parentElement.hidden = !mastered;
+      if (input.value === 'recall') input.parentElement.hidden = !mastered();
     });
     if (bandToggle) bandToggle.querySelector('input').disabled = busy;
     const idle = { recall: 'Зіграй мелодію з пам’яті, без метронома', free: 'Стрічка чекатиме на кожну ноту', learn: 'Апка зіграє фразу, а ти повториш' }[mode] ?? `Спершу ${plural(lesson.beats, 'клацання', 'клацання', 'клацань')} відліку, потім грай`;
@@ -168,9 +175,12 @@ export function playScreen({ engine, fretboard, store }, lesson) {
     }
     controls();
     const last = store.last(lesson.id);
-    const ready = mastered || last?.mode === 'learn' || last?.mode === 'free';
+    const ready = mastered() || last?.mode === 'learn' || last?.mode === 'free';
     const preferPhrases = learnable && !ready && lesson.bars.length > 2;
-    const suggestedMode = mastered ? 'recall' : ready ? 'tempo' : preferPhrases ? 'learn' : 'free';
+    // Пройшли базовий, а ноти ще не вивчено — головна кнопка веде до нот.
+    const gate = notesGate(lesson, missing, mastered());
+    const next = mastered() ? (missing.length ? null : store.level(lesson) < TOP ? 'tempo' : 'recall') : null;
+    const suggestedMode = mastered() ? next : ready ? 'tempo' : preferPhrases ? 'learn' : 'free';
     const enter = (text, m, { primary = false, symbol = 'play', description } = {}) =>
       h('button', { type: 'button', class: primary ? 'primary big' : 'big', 'aria-describedby': description, onclick: () => openStage(m) }, icon(symbol), text);
     const modeCard = (text, mode, desc, symbol) => {
@@ -182,8 +192,10 @@ export function playScreen({ engine, fretboard, store }, lesson) {
     };
     article.replaceChildren(
       lessonHeader(lesson, store, {
+        level: levelNow(),
+        levels,
         extra: lesson.scale && scaleMap(),
-        facts: [plural(lesson.bars.length, 'такт', 'такти', 'тактів'), `Орієнтир ${lesson.bpm} BPM`],
+        facts: [plural(lesson.bars.length, 'такт', 'такти', 'тактів')],
         actions: [
           tempo,
           !melody && enter('Почати', 'tempo', { primary: true }),
@@ -192,23 +204,34 @@ export function playScreen({ engine, fretboard, store }, lesson) {
         ],
       }),
       trouble.element,
-      melody && h('section', { class: 'lesson-section' },
+      gate ?? '',
+      taskBanner(lesson, store, playBar) ?? '',
+      melody ? h('section', { class: 'lesson-section' },
         h('h2', {}, 'Як практикувати'),
         lesson.tip && h('p', { class: 'practice-tip' }, lesson.tip),
         h('ul', { class: 'practice-modes' },
           learnable && modeCard('Вчити фразами', 'learn', 'Послухай фразу, повтори з підказкою, а тоді зіграй з пам’яті.', 'phrases'),
           modeCard('Вчити у своєму темпі', 'free', 'Стрічка дочекається кожної правильної ноти.'),
           modeCard('Грати з метрономом', 'tempo', `Зіграй у такт. Для зарахування потрібно ${PASS_PERCENT} %.`),
-          mastered && modeCard('Зіграти з пам’яті', 'recall', 'Згадай послідовність без нот і підказок. Після помилки з’явиться потрібний лад.'),
+          mastered() && modeCard('Зіграти з пам’яті', 'recall', 'Згадай послідовність без нот і підказок. Після помилки з’явиться потрібний лад.'),
         ),
-      ),
+      ) : '',
       h('section', { class: 'lesson-section' }, needs()),
     );
   }
 
   // ---- Сцена ----
 
-  async function openStage(how) {
+  /** Такт із задачі дня: що вищий рівень, то більше треба зіграти з пам'яті. */
+  function playBar({ bar, level }) {
+    const kinds = [['listen', 'hints'], ['listen', 'hints', 'memory'], ['listen', 'memory', 'memory']][level - 1];
+    openStage('tempo', async () => {
+      await engine.prepare();
+      if (!gone && !run && score) startLearn(barSteps(bar, kinds), bar);
+    });
+  }
+
+  async function openStage(how, launch = start) {
     const listening = how === 'demo' || how === 'band-demo';
     if (listening && lesson.groove && bandToggle) {
       band = how === 'band-demo';
@@ -231,7 +254,7 @@ export function playScreen({ engine, fretboard, store }, lesson) {
     draw();
     controls();
     if (listening) playDemo();
-    else start();
+    else launch();
   }
 
   function draw(sheet = store.settings.sheet) {
@@ -296,7 +319,7 @@ export function playScreen({ engine, fretboard, store }, lesson) {
     marks.clear();
     if (sheetShown !== store.settings.sheet) draw(); // після розбору помилок на аркуші
     score.reset();
-    run = { streak: 0, guide: 0, ...next };
+    run = { streak: 0, best: 0, guide: 0, ...next };
     hud.say('');
     hud.streak(0);
     hud.progress(0);
@@ -364,6 +387,7 @@ export function playScreen({ engine, fretboard, store }, lesson) {
 
   function keepStreak(good) {
     run.streak = good ? run.streak + 1 : 0;
+    run.best = Math.max(run.best, run.streak);
     hud.streak(run.streak);
   }
 
@@ -388,11 +412,13 @@ export function playScreen({ engine, fretboard, store }, lesson) {
 
   function finishTempo() {
     const s = run.judge.summary();
+    const streak = run.best;
     halt();
     hud.say('');
     const played = s.total > s.missed || s.extra > 0;
-    const practice = played && store.practiced(lesson.id, s.percent, bpm);
-    if (s.percent >= PASS_PERCENT) mastered = true;
+    const tried = levelNow();
+    const level = s.percent >= PASS_PERCENT ? tried : 0;
+    const practice = played && store.record({ lesson: lesson.id, mode: 'scored', percent: s.percent, bpm, tried, level, streak, hits: s.ok + s.early + s.late });
     const misses = notes.filter((n) => marks.get(n.index)?.[0] !== 'ok');
     controls();
 
@@ -407,7 +433,7 @@ export function playScreen({ engine, fretboard, store }, lesson) {
     showResult(s.percent, [
       h('ul', { class: 'counts' }, counts.map(([name, n, tone]) => h('li', { 'data-status': tone }, h('strong', {}, String(n)), ` ${name.toLowerCase()}`))),
       advice(s),
-    ], { practice, misses: played ? misses : [] });
+    ], { practice, level, misses: played ? misses : [] });
   }
 
   function advice(s) {
@@ -487,16 +513,17 @@ export function playScreen({ engine, fretboard, store }, lesson) {
   }
 
   function finishFree() {
-    const { clean, misses, recall } = run;
+    const { clean, misses, recall, best } = run;
     halt();
     hud.progress(1);
     hud.say('');
-    const practice = store.practiced(lesson.id, null, bpm, mode);
+    const percent = Math.round((100 * clean) / notes.length);
+    const practice = store.record({ lesson: lesson.id, mode, percent, bpm, tried: levelNow(), streak: best, hits: notes.length });
     controls();
-    let hint = mastered ? 'Спробуй повторити з рівним пульсом.' : 'Тепер зіграй з метрономом, щоб зарахувати урок.';
+    let hint = mastered() ? 'Спробуй повторити з рівним пульсом.' : 'Тепер зіграй з метрономом, щоб зарахувати урок.';
     if (recall) hint = lesson.scale ? 'Уся гама з пам’яті! Спробуй проспівати її.' : 'Уся мелодія з пам’яті! Спробуй ще раз без екрана.';
     if (misses.length) hint = 'Повтори складне місце, а потім спробуй з метрономом.';
-    showResult(Math.round(100 * clean / notes.length), [
+    showResult(percent, [
       h('p', {}, `З першого разу — ${plural(clean, 'нота', 'ноти', 'нот')} з ${notes.length}. ${hint}`),
     ], { free: true, practice, misses });
   }
@@ -506,13 +533,16 @@ export function playScreen({ engine, fretboard, store }, lesson) {
     const errors = lesson.bars.map(() => 0);
     for (const note of misses) errors[note.bar]++;
     const bar = errors.indexOf(Math.max(...errors));
-    const from = notes.findIndex((n) => n.bar === bar);
-    const to = from + notes.filter((n) => n.bar === bar).length;
-    const steps = ['listen', 'hints'].map((kind) => ({ kind, from, to }));
     return h('button', {
       type: 'button', class: 'practice-bar',
-      onclick: () => startLearn(steps, bar),
+      onclick: () => startLearn(barSteps(bar), bar),
     }, `Розібрати такт ${bar + 1}`);
+  }
+
+  function barSteps(bar, kinds = ['listen', 'hints']) {
+    const from = notes.findIndex((n) => n.bar === bar);
+    const to = from + notes.filter((n) => n.bar === bar).length;
+    return kinds.map((kind) => ({ kind, from, to }));
   }
 
   // ---- Фразами ----
@@ -524,7 +554,7 @@ export function playScreen({ engine, fretboard, store }, lesson) {
     s.first === s.last ? `фраза ${s.first + 1} з ${phrases.length}` : s.first === 0 && s.last === phrases.length - 1 ? (lesson.scale ? 'уся гама' : 'уся мелодія') : `фрази ${s.first + 1}–${s.last + 1}`;
 
   function startLearn(steps = learningSteps(phrases), bar = null) {
-    begin({ type: 'learn', steps, bar, step: 0, at: 0, slip: false, listening: false, waiting: false });
+    begin({ type: 'learn', steps, bar, hits: 0, step: 0, at: 0, slip: false, listening: false, waiting: false });
     enterStep();
   }
 
@@ -622,6 +652,9 @@ export function playScreen({ engine, fretboard, store }, lesson) {
     const note = notes[run.at];
     if (Math.abs(midi - note.midi) <= PITCH_TOLERANCE) {
       mark(note.index, 'ok');
+      run.streak++;
+      run.best = Math.max(run.best, run.streak);
+      run.hits++;
       run.at++;
       if (run.at < s.to) pointLearn();
       else passed();
@@ -629,6 +662,7 @@ export function playScreen({ engine, fretboard, store }, lesson) {
     }
     if (legato || soft) return 'ignore';
     run.slip = true;
+    run.streak = 0;
     mark(note.index, 'wrong', letterName(nameOf(midi)));
     hud.say(explain(midi, note, lesson.blues), 'bad');
     showHand(run.at, true); // підказка навіть з пам'яті
@@ -667,14 +701,17 @@ export function playScreen({ engine, fretboard, store }, lesson) {
   }
 
   function finishLearn() {
-    const { bar, steps } = run;
+    const { bar, steps, best: streak, hits } = run;
     halt();
     hud.progress(1);
     hud.label('');
     controls();
     if (bar !== null) {
+      const level = 1 + steps.filter((s) => s.kind === 'memory').length;
+      const practice = store.record({ lesson: lesson.id, mode: 'bar', bar, level, streak, hits });
       overlay.replaceChildren(h('div', { class: 'result' },
         h('h2', {}, `Такт ${bar + 1} зіграно без помилок`),
+        rewards(practice),
         h('p', {}, 'Тепер зіграй усю вправу. Підготуй пальці до цього місця заздалегідь.'),
         h('div', { class: 'row center' },
           h('button', { type: 'button', class: 'primary', onclick: start }, 'Уся вправа'),
@@ -684,7 +721,7 @@ export function playScreen({ engine, fretboard, store }, lesson) {
       overlay.hidden = false;
       return;
     }
-    const practice = store.practiced(lesson.id, null, bpm, 'learn');
+    const practice = store.record({ lesson: lesson.id, mode: 'learn', bpm, tried: levelNow(), streak, hits });
     overlay.replaceChildren(
       h(
         'div',
@@ -722,22 +759,22 @@ export function playScreen({ engine, fretboard, store }, lesson) {
     tick();
   }
 
-  function showResult(percent, details, { free = false, practice, misses }) {
+  function showResult(percent, details, { free = false, level = 0, practice, misses }) {
     hud.say('');
     hud.streak(0);
     const again = h('button', { type: 'button', onclick: start }, 'Ще раз');
     const withClick = free && h('button', { type: 'button', class: misses.length ? '' : 'primary', onclick: () => openStage('tempo') }, 'Грати з метрономом');
     const drill = melody && misses.length > 0 && repeatBar(misses);
-    if (drill && (free || percent < PASS_PERCENT)) drill.classList.add('primary');
+    if (drill && (free || !level)) drill.classList.add('primary');
     const mistakes = !free && misses.length > 0;
-    const suggested = percent < PASS_PERCENT ? Math.max(40, bpm - 12) : Math.min(140, bpm + 6);
-    const changeTempo = !free && practice && suggested !== bpm && (percent < PASS_PERCENT || percent >= 95) &&
+    const suggested = Math.max(40, bpm - 12);
+    const slower = !free && practice && !level && suggested !== bpm &&
       h('button', { type: 'button', onclick: () => {
         bpm = suggested;
         slider.value = String(bpm);
         controls();
         start();
-      } }, `${suggested < bpm ? 'Повільніше' : 'Швидше'} · ${suggested} BPM`);
+      } }, `Повільніше · ${suggested} BPM`);
     const review =
       mistakes &&
       h('button', {
@@ -748,7 +785,7 @@ export function playScreen({ engine, fretboard, store }, lesson) {
           draw(true);
         },
       }, 'Показати помилки');
-    overlay.replaceChildren(resultPanel(lesson, percent, details, { counts: !free, practice, actions: [drill, withClick, changeTempo, again, review].filter(Boolean) }));
+    overlay.replaceChildren(resultPanel(lesson, percent, details, { store, level, counts: !free, practice, actions: [drill, withClick, slower, again, review].filter(Boolean) }));
     overlay.hidden = false;
   }
 
@@ -774,7 +811,7 @@ export function playScreen({ engine, fretboard, store }, lesson) {
     onSpace: () => {
       if (run) stop();
       else if (score) start();
-      else article.querySelector('.practice-mode.suggested button, .lesson-actions .primary')?.click();
+      else article.querySelector('.practice-mode.suggested button, .lesson-actions .primary, .notes-gate .primary')?.click();
     },
     destroy() {
       gone = true;

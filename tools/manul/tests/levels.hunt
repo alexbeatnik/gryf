@@ -1,0 +1,41 @@
+@title: рівні, такт дня й бейдж
+@context: Новачок бачить задачі на сьогодні. Вищі рівні мелодії закриті, доки не вивчено її ноти. За такт дня дають бейдж.
+@tags: smoke
+@import: * from '../lib/env.hunt'
+
+STEP 1: Задачі на сьогодні
+    NAVIGATE to {app}/#/
+    USE Тестова гітара.Fresh
+    VERIFY that 'Задачі на сьогодні' is present
+    VERIFY that 'Такт дня' is present
+    VERIFY that 'До середнього ще 20 уроків і 10 нот' is present
+
+STEP 2: Вищі рівні чекають на ноти
+    NAVIGATE to {app}/#/lesson/first-riff
+    VERIFY that 'Вищі рівні відкриються, коли вивчиш ноти' is present
+    CLICK the 'Вчити ноти' link
+    VERIFY that 'Вивчи ноти мелодії' is present
+    CLICK the 'До уроку' link
+
+STEP 3: Такт дня
+    CLICK the 'Грати такт 1' button
+    WAIT FOR 'З підказкою: такт 1' to be visible
+    SET {note} = E4
+    SET {count} = 1
+    USE Тестова гітара.Note
+    SET {count} = 2
+    USE Тестова гітара.Note
+    SET {note} = G4
+    SET {count} = 3
+    USE Тестова гітара.Note
+    SET {note} = E4
+    SET {count} = 4
+    USE Тестова гітара.Note
+    WAIT FOR 'Задачу виконано: такт дня' to be visible
+
+STEP 4: Бейдж на сторінці бейджів
+    CLICK the 'Усі бейджі' link
+    WAIT FOR 'Нещодавно' to be visible
+    VERIFY that 'Щоденні задачі' is present
+
+DONE.

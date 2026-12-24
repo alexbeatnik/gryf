@@ -1,10 +1,12 @@
 // Тренажер підтяжок: малює висоту струни в реальному часі й каже, чи дотягнуто.
 
-import { BEND_TOLERANCE, judgeBend } from '../blues.js';
+import { judgeBend } from '../blues.js';
+import { PASS_PERCENT } from '../lessons.js';
+import { bendRule } from '../levels.js';
 import { svg } from '../svg.js';
 import { describePlace, FINGERS, freqToMidi, fullName, midiToName, parseNote, STRINGS } from '../theory.js';
 import { h, icon } from '../ui.js';
-import { createHud, lessonHeader, resultPanel, setStage, soundTrouble } from './shared.js';
+import { createHud, lessonHeader, levelPicker, openLevel, resultPanel, setStage, soundTrouble } from './shared.js';
 
 const ROUNDS = 8;
 const SPAN = 2.4; // скільки секунд підтяжки вміщає графік
@@ -12,7 +14,10 @@ const W = 900;
 const H = 300;
 const LEFT = 120;
 
-export function bendScreen({ engine, fretboard, store }, lesson) {
+export function bendScreen({ engine, fretboard, store }, lesson, asked) {
+  const chosen = openLevel(lesson, store, asked);
+  const { level } = chosen;
+  const rule = bendRule(level); // що вищий рівень, то вужча смуга й довше тримати
   const { semitones, string, finger } = lesson.bend;
   const from = parseNote(lesson.bend.from).midi;
   const goal = from + semitones;
@@ -30,7 +35,7 @@ export function bendScreen({ engine, fretboard, store }, lesson) {
   const graph = svg(
     'svg',
     { viewBox: `0 0 ${W} ${H}`, class: 'score bend-graph', role: 'img', 'aria-label': 'Висота струни під час підтяжки' },
-    svg('rect', { x: LEFT, y: y(goal + BEND_TOLERANCE), width: W - LEFT - 10, height: y(goal - BEND_TOLERANCE) - y(goal + BEND_TOLERANCE), rx: 8, class: 'bend-goal' }),
+    svg('rect', { x: LEFT, y: y(goal + rule.tolerance), width: W - LEFT - 10, height: y(goal - rule.tolerance) - y(goal + rule.tolerance), rx: 8, class: 'bend-goal' }),
     svg('line', { x1: LEFT, x2: W - 10, y1: y(from), y2: y(from), class: 'staff-line' }),
     svg('text', { x: LEFT - 14, y: y(goal) + 6, 'text-anchor': 'end', class: 'bend-name' }, names.goal),
     svg('text', { x: LEFT - 14, y: y(from) + 6, 'text-anchor': 'end', class: 'bend-name' }, names.from),
@@ -52,6 +57,8 @@ export function bendScreen({ engine, fretboard, store }, lesson) {
     trace.setAttribute('points', '');
     article.replaceChildren(
       lessonHeader(lesson, store, {
+        level,
+        levels: levelPicker(lesson, store, chosen),
         facts: [`${ROUNDS} спроб`, lesson.bend.semitones === 1 ? 'Півтон' : 'Цілий тон'],
         actions: [
           h('button', { type: 'button', class: 'primary big', onclick: start }, icon('play'), 'Почати'),
@@ -64,7 +71,7 @@ export function bendScreen({ engine, fretboard, store }, lesson) {
         h('ol', { class: 'how' },
           h('li', {}, h('strong', {}, 'Постав'), ` ${FINGERS[finger]} палець на ${string} струну, ${place.position.fret} лад. Вказівний і середній стають на ту саму струну позаду нього.`),
           h('li', {}, h('strong', {}, 'Вдар'), ` струну й послухай ${names.from}.`),
-          h('li', {}, h('strong', {}, 'Тягни'), ` струну трьома пальцями, повертаючи кисть, доки не почуєш ${names.goal}. Затримайся там.`),
+          h('li', {}, h('strong', {}, 'Тягни'), ` струну трьома пальцями, повертаючи кисть, доки не почуєш ${names.goal}. Затримайся там${level > 1 ? ` на ${String(rule.hold).replace('.', ',')} секунди` : ''}.`),
         ),
       ),
       canvas,
@@ -110,7 +117,7 @@ export function bendScreen({ engine, fretboard, store }, lesson) {
   function finishTake() {
     const { points } = round.take;
     round.take = null;
-    const r = judgeBend(points, goal);
+    const r = judgeBend(points, goal, rule);
     round.results.push(r.status);
     const cents = Math.abs(r.cents);
     const texts = {
@@ -129,7 +136,10 @@ export function bendScreen({ engine, fretboard, store }, lesson) {
     round = null;
     const count = (status) => results.filter((s) => s === status).length;
     const percent = Math.round((100 * count('ok')) / ROUNDS);
-    const practice = store.practiced(lesson.id, percent);
+    const passed = percent >= PASS_PERCENT ? level : 0;
+    let run = 0;
+    const streak = Math.max(...results.map((s) => (run = s === 'ok' ? run + 1 : 0)));
+    const practice = store.record({ lesson: lesson.id, mode: 'scored', percent, tried: level, level: passed, streak, hits: count('ok') });
     setStage(false);
     const tip =
       count('flat') > count('sharp')
@@ -139,6 +149,8 @@ export function bendScreen({ engine, fretboard, store }, lesson) {
           : null;
     article.replaceChildren(
       resultPanel(lesson, percent, [h('p', {}, `Влучних підтяжок: ${count('ok')} з ${ROUNDS}.`), tip && h('p', {}, tip)].filter(Boolean), {
+        store,
+        level: passed,
         practice,
         actions: [h('button', { type: 'button', onclick: start }, 'Ще раз'), h('button', { type: 'button', class: 'quiet', onclick: showIntro }, 'До уроку')],
       }),
@@ -182,7 +194,7 @@ export function bendScreen({ engine, fretboard, store }, lesson) {
           take.points.push({ t, midi });
           take.last = time;
           trace.setAttribute('points', take.points.map((p) => `${x(p.t).toFixed(1)},${y(p.midi).toFixed(1)}`).join(' '));
-          trace.dataset.status = Math.abs(midi - goal) <= BEND_TOLERANCE ? 'ok' : '';
+          trace.dataset.status = Math.abs(midi - goal) <= rule.tolerance ? 'ok' : '';
         }
       }
       if (t > SPAN || time - take.last > 0.35) finishTake();

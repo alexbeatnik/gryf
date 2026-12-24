@@ -2,11 +2,13 @@ import { AudioEngine } from './audio.js';
 import { createFretboard } from './fretboard.js';
 import { monitorButton } from './monitor-panel.js';
 import { LESSONS, TRACKS, trackOf } from './lessons.js';
+import { badgesScreen } from './screens/badges.js';
 import { bendScreen } from './screens/bend.js';
 import { guideScreen } from './screens/guide.js';
 import { homeScreen } from './screens/home.js';
 import { jamScreen } from './screens/jam.js';
-import { notesScreen } from './screens/notes.js';
+import { notebookScreen } from './screens/notebook.js';
+import { learnNotesScreen, notesScreen } from './screens/notes.js';
 import { playScreen } from './screens/play.js';
 import { setStage } from './screens/shared.js';
 import { soundScreen } from './screens/sound.js';
@@ -26,6 +28,8 @@ document.documentElement.dataset.platform = window.desktop?.platform ?? '';
 
 const links = {
   lessons: h('a', { href: '#/' }, icon('lessons'), 'Уроки'),
+  notes: h('a', { href: '#/notes' }, icon('note'), 'Ноти'),
+  badges: h('a', { href: '#/badges' }, icon('medal'), 'Бейджі'),
   tuner: h('a', { href: '#/tuner' }, icon('tuner'), 'Тюнер'),
   sound: h('a', { href: '#/sound' }, icon('sound'), 'Звук'),
 };
@@ -68,7 +72,7 @@ let current = null;
 
 function openScreen() {
   const changing = current !== null;
-  const [, section, id] = location.hash.split('/');
+  const [, section, id, part] = location.hash.split('/'); // #/lesson/<урок>/<рівень 1–3 або notes>
   current?.destroy?.();
   engine.silence();
   fretboard.clear();
@@ -76,7 +80,10 @@ function openScreen() {
 
   const lesson = section === 'lesson' && LESSONS.find((l) => l.id === id);
   const track = lesson ? trackOf(lesson) : TRACKS.find((t) => t.id === section);
-  if (lesson) current = LESSON_SCREENS[lesson.kind](app, lesson);
+  if (lesson && part === 'notes') current = learnNotesScreen(app, lesson);
+  else if (lesson) current = LESSON_SCREENS[lesson.kind](app, lesson, /^[123]$/.test(part) ? Number(part) : null);
+  else if (section === 'notes') current = notebookScreen(app);
+  else if (section === 'badges') current = badgesScreen(app);
   else if (section === 'tuner') current = tunerScreen(app);
   else if (section === 'sound') current = soundScreen(app);
   else current = homeScreen(app, track ?? TRACKS[0]);
@@ -103,6 +110,11 @@ engine.addEventListener('note', ({ detail }) => {
 engine.addEventListener('frame', ({ detail }) => current?.onFrame?.(detail));
 
 window.addEventListener('hashchange', openScreen);
+// Посилання на той самий екран (наприклад, інший темп того ж рівня) відкриває його заново.
+document.addEventListener('click', (e) => {
+  const link = e.target.closest('a[href^="#"]');
+  if (link && !e.defaultPrevented && link.getAttribute('href') === location.hash) openScreen();
+});
 window.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || e.repeat) return;
   if (e.key === 'Escape' && document.body.classList.contains('stage')) {

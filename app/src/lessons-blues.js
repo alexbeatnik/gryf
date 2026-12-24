@@ -1,10 +1,10 @@
-// Програма блюзу. Усе в тональності Ля: A7, D7, E7.
+// Програма блюзу. Вправи в тональності Ля: A7, D7, E7; відомі мелодії — там, де їх зручно грати біля голівки.
 //   swing    — вісімки звучать шафлом
 //   chords   — акорд кожного такту, підписується над станом
 //   position — лад, з якого починається позиція руки
 //   bend     — підтяжка: звідки (from, string), яким пальцем і на скільки півтонів
 //   jam      — імпровізація під супровід: goal 'scale' або 'changes'
-// Мелодії та фрази написано для цієї апки.
+// Вправи та фрази написано для цієї апки, мелодії розділу «Відомі мелодії» — народні.
 
 const TWELVE = ['A7', 'A7', 'A7', 'A7', 'D7', 'D7', 'A7', 'A7', 'E7', 'D7', 'A7', 'E7'];
 const blues = { blues: true, beats: 4 };
@@ -80,6 +80,70 @@ export const BLUES_CHAPTERS = [
         swing: true,
         chords: TWELVE,
         bars: ['A2e A2e E3e E3e F#3e F#3e E3e E3e', 'A2e A2e E3e E3e F#3e F#3e E3e E3e', 'A2e A2e E3e E3e F#3e F#3e E3e E3e', 'A2e A2e E3e E3e F#3e F#3e E3e E3e', 'D3e D3e A3e A3e B3@3-4e B3@3-4e A3e A3e', 'D3e D3e A3e A3e B3@3-4e B3@3-4e A3e A3e', 'A2e A2e E3e E3e F#3e F#3e E3e E3e', 'A2e A2e E3e E3e F#3e F#3e E3e E3e', 'E2e E2e B2e B2e C#3e C#3e B2e B2e', 'D3e D3e A3e A3e B3@3-4e B3@3-4e A3e A3e', 'A2e A2e E3e E3e F#3e F#3e E3e E3e', 'E2e E2e B2e B2e E2h'],
+      },
+    ],
+  },
+  {
+    title: 'Відомі мелодії',
+    lessons: [
+      {
+        id: 'blues-careless',
+        kind: 'melody',
+        title: 'Careless Love',
+        text: 'Народний блюз, який грали перші оркестри Нового Орлеана. Рівні чверті й довгі ноти, а після кожного рядка порожній такт: у ньому блюзмен відповідає сам собі гітарою.',
+        tip: 'Фа-дієз — мізинцем на четвертому ладу четвертої струни. У десятому такті Ре-дієз сповзає вгору до Мі: це і є блюзова барва.',
+        bpm: 96,
+        beats: 4,
+        groove: 'jazz',
+        phrases: [4, 4, 4, 4],
+        chords: ['G', 'D7', 'G', 'G', 'G', 'G', 'D7', 'D7', 'G', 'G7', 'C', 'Cm', 'G', 'D7', 'G', 'G'],
+        bars: ['B3h. G3q', 'F#3q D3q F#3q A3q', 'G3w', 'rw', 'B3h. C4q', 'D4q D4q E4q D4q', 'A3w', 'rw', 'B3h. C4q', 'D4h. D#4q', 'E4h C4h', 'G3w', 'B3h. G3q', 'F#3q D3q F#3q A3q', 'G3w', 'rw'],
+      },
+      {
+        id: 'blues-frankie',
+        kind: 'melody',
+        title: 'Frankie and Johnny',
+        text: 'Балада про зраджене кохання з Сент-Луїса й один із найстаріших записаних блюзів. Тут уже справжні дванадцять тактів і шафл.',
+        tip: 'У дев’ятому такті Ля сповзає на Соль-дієз і назад: вказівний на першому ладу третьої струни. Саме ця нота робить мелодію блюзовою.',
+        bpm: 80,
+        beats: 4,
+        swing: true,
+        chords: ['C', 'C', 'C', 'C7', 'F7', 'F7', 'F', 'C', 'G7', 'G7', 'C', 'G7'],
+        bars: ['C3e D3e E3q A3e G3e E3q', 'C3q C3q rh', 'C3e D3e E3q A3e G3e E3q', 'C3h rh', 'F3e G3e A3q D4e C4e A3q', 'A3q F3q rh', 'C4e C4e A3q C4q A3q', 'G3w', 'A3q G#3q A3q G3q', 'F3e G3e F3q G3e E3e D3q', 'C3w', 'rw'],
+      },
+      {
+        id: 'blues-chariot',
+        kind: 'melody',
+        title: 'Swing Low, Sweet Chariot',
+        text: 'Спірічуел, з яких виріс блюз. П’ять нот мажорної пентатоніки від Соль, жодного складного ладу, зате багато простору для довгих нот.',
+        bpm: 72,
+        beats: 4,
+        bars: ['B3q G3h B3q', 'G3h G3q E3e D3e', 'G3e G3e G3e G3e B3e B3e D4q', 'D4w', 'E4e D4e B3h D4q', 'G3h G3q E3e D3e', 'G3e G3e G3e G3e B3e B3e A3q', 'G3w'],
+      },
+      {
+        id: 'blues-riverside',
+        kind: 'melody',
+        title: 'Down by the Riverside',
+        text: 'Ще один спірічуел, який люблять і блюзмени, і джазові оркестри. Перед сильною долею мелодія пробігає через Ля-дієз: коротка нота, що тягне вгору до Сі.',
+        tip: 'Спершу розбери другий такт окремо й зовсім повільно: там довга нота з крапкою і три шістнадцяті.',
+        bpm: 60,
+        beats: 4,
+        groove: 'jazz',
+        chords: ['G', 'G', 'G', 'D7', 'G', 'G', 'G', 'D7', 'G'],
+        bars: ['rh. G3e A3e', 'B3e D3q E3e G3e G3e G3q', 'B3q B3e. A#3s B3s A3s G3q.', 'A3q A3e. G3s A3s G3s E3q.', 'G3q G3e. E3s G3s E3s D3e G3e A3e', 'B3e D3q E3e G3e G3e G3q', 'B3q A3e. A#3s B3s A3s G3e G3e G3e', 'B3e A3q C4e B3q A3q', 'G3w'],
+      },
+      {
+        id: 'blues-rising-sun',
+        kind: 'melody',
+        title: 'House of the Rising Sun',
+        text: 'Народна балада про дім у Новому Орлеані, яку знає кожен гітарист. Розмір на три й мінор. Мелодія піднімається аж до Ля на п’ятому ладу першої струни.',
+        tip: 'Ля на п’ятому ладу бери мізинцем: рука трохи зсувається, а потім повертається до голівки.',
+        bpm: 84,
+        beats: 3,
+        groove: 'fingerstyle',
+        phrases: [4, 4, 4, 4],
+        chords: ['Am', 'Am', 'C', 'Am', 'Am', 'Am', 'C', 'E7', 'E7', 'Am', 'C', 'Am', 'C', 'Am', 'E7', 'Am'],
+        bars: ['rh E4q', 'A3h A3q', 'C4h D4q', 'E4h C4q', 'A3h E4q', 'A4h E4q', 'G4h E4e D4e', 'E4h.', 'rh E4q', 'A4h G4q', 'E4h D4q', 'E4h A3q', 'C4h D4q', 'E4h C4q', 'B3h G#3q', 'A3h.'],
       },
     ],
   },

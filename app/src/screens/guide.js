@@ -4,28 +4,36 @@ import { chordArt, GUIDE_ART, handArt, stringsArt } from '../art.js';
 import { INTERFACE } from '../monitor.js';
 import { explain } from '../coach.js';
 import { trackOf } from '../lessons.js';
+import { guideSeconds } from '../levels.js';
 import { PITCH_TOLERANCE } from '../score.js';
 import { voiceFor } from '../string.js';
 import { describePlace, OPEN_CHORDS, placeNote } from '../theory.js';
 import { h, icon, segmented } from '../ui.js';
-import { createHud, nextLesson, practiceFeedback, setStage, soundTrouble } from './shared.js';
+import { climbLink, createHud, levelPicker, nextLesson, onwardLink, openLevel, practiceFeedback, setStage, soundTrouble } from './shared.js';
 
 const capital = (s) => s[0].toUpperCase() + s.slice(1);
 
-export function guideScreen({ engine, fretboard, store, showNeck }, lesson) {
+export function guideScreen({ engine, fretboard, store, showNeck }, lesson, asked) {
+  const chosen = openLevel(lesson, store, asked);
+  const { level } = chosen;
+  const limit = guideSeconds(lesson, level); // вищі рівні: ті самі ноти, але за час
   const trouble = soundTrouble(engine);
   const track = trackOf(lesson);
   const hud = createHud(() => (location.hash = track.href));
   const body = h('div', { class: 'guide' });
   const article = h('article', { class: 'lesson' }, hud.element, trouble.element, body);
   // Кроки лише для електро- чи лише для акустичної гітари показуємо тому, в кого саме така.
-  const visible = () => lesson.steps.filter((s) => !s.only || s.only === store.settings.guitar);
+  // На вищих рівнях лишається тільки останній крок: пояснення вже знайомі.
+  const visible = () => (level > 1 ? lesson.steps.slice(-1) : lesson.steps.filter((s) => !s.only || s.only === store.settings.guitar));
   let steps = visible();
-  const saved = store.guideStep(lesson.id);
+  const saved = level > 1 ? 0 : store.guideStep(lesson.id);
   const resume = steps.findIndex((step) => lesson.steps.indexOf(step) >= saved);
   let at = resume < 0 ? steps.length - 1 : resume;
   let heard = 0;
-  let practice;
+  let practice = null; // що записано, коли крок закінчено
+  let took = 0; // за скільки секунд зіграно останній крок
+  let firstAt = 0;
+  let slips = 0;
   let demoUntil = 0;
   let exampleTimer;
 
@@ -90,19 +98,22 @@ export function guideScreen({ engine, fretboard, store, showNeck }, lesson) {
     const step = steps[at];
     const last = at === steps.length - 1;
     const next = nextLesson(lesson);
+    const slow = practice && limit && took > limit;
+    const seconds = took.toFixed(1).replace('.', ',');
     const targets = positions(step);
     const target = targets?.[heard];
     showNeck(Boolean(targets)); // поки лише читаємо, гриф не потрібен
     const ready = !targets || heard === targets.length;
     hud.progress((at + (targets ? heard / targets.length : 1)) / steps.length);
-    hud.label(targets ? `${heard} з ${targets.length} зіграно` : '');
+    hud.label(targets ? `${heard} з ${targets.length} зіграно${limit && !practice ? ` · за ${limit} с` : ''}` : '');
 
     if (target) {
       fretboard.showHand(target, OPEN_CHORDS[step.chord]);
       if (!hud.feedback.dataset.status) hud.say(engine.state === 'on' ? `${capital(describePlace(target))}` : 'Увімкни гітару, і апка почне слухати');
     } else {
       fretboard.hideHand();
-      hud.say(ready && targets ? 'Чудово, все почуто' : '', targets ? 'ok' : '');
+      if (slow) hud.say(`${seconds} с. Треба встигнути за ${limit} с`, 'time');
+      else hud.say(ready && targets ? (limit ? `Зіграно за ${seconds} с` : 'Чудово, все почуто') : '', targets ? 'ok' : '');
     }
 
     const electric = store.settings.guitar === 'electric';
@@ -122,7 +133,8 @@ export function guideScreen({ engine, fretboard, store, showNeck }, lesson) {
           h('p', { class: 'guide-context' }, h('span', {}, step.chord ? lesson.goal : lesson.title), steps.length > 1 && h('span', {}, `Крок ${at + 1} з ${steps.length}`)),
           title,
         ),
-        h('p', { class: 'lesson-text' }, practice && step.success ? step.success : step.text),
+        h('p', { class: 'lesson-text' }, slow ? 'Усі ноти на місці, лишилося зібрати їх швидше. Переставляй пальці заздалегідь: поки звучить одна нота, готуй наступну.' : practice && step.success ? step.success : limit ? `Ті самі ноти, але без зупинок: від першої до останньої — за ${limit} с. Час піде з першої ноти.` : step.text),
+        last && targets && levelPicker(lesson, store, chosen),
         practiceFeedback(practice),
         step.choose === 'guitar' &&
           segmented('Яка в тебе гітара', [['electric', 'Електрогітара'], ['acoustic', 'Акустична']], store.settings.guitar, (guitar) => {
@@ -140,7 +152,8 @@ export function guideScreen({ engine, fretboard, store, showNeck }, lesson) {
               h('span', { class: 'sr-only' }, `${capital(describePlace(t))}${i < heard ? '. Зіграно' : ''}`),
             )),
           ),
-        targets && h('div', { class: 'guide-example' },
+        // Урок зараховано — далі важливіші кнопки, приклад повернеться з «Ще раз».
+        targets && !(last && practice && !slow) && h('div', { class: 'guide-example' },
           target && h('p', { class: 'place' }, capital(describePlace(target))),
           h('button', { type: 'button', onclick: playExample }, icon('listen'), 'Послухати приклад'),
         ),
@@ -148,11 +161,12 @@ export function guideScreen({ engine, fretboard, store, showNeck }, lesson) {
         h(
           'div',
           { class: 'row' },
-          practice && h('button', { type: 'button', onclick: () => go(at) }, 'Ще раз'),
+          practice && h('button', { type: 'button', class: slow ? 'primary' : '', onclick: () => go(at) }, 'Ще раз'),
+          practice && !slow && climbLink(lesson, store, level),
           at > 0 && !practice && h('button', { type: 'button', class: 'quiet', onclick: () => go(at - 1) }, 'Назад'),
           target && engine.state !== 'on' && h('button', { type: 'button', class: 'primary', disabled: engine.state === 'starting', onclick: () => engine.enable() }, engine.state === 'starting' ? 'Вмикаю…' : 'Увімкнути гітару'),
           last
-            ? h('a', { class: `button${ready ? ' primary' : ''}`, href: next ? `#/lesson/${next.id}` : track.href }, !ready ? 'Пропустити без заліку' : next ? `Далі: ${next.title}` : 'До уроків')
+            ? practice && !slow ? onwardLink(lesson, store, level) : h('a', { class: 'button', href: next ? `#/lesson/${next.id}` : track.href }, 'Пропустити без заліку')
             : h('button', { type: 'button', class: ready ? 'primary' : 'quiet', onclick: () => go(at + 1) }, ready ? 'Далі' : 'Пропустити'),
         ),
       ),
@@ -165,8 +179,9 @@ export function guideScreen({ engine, fretboard, store, showNeck }, lesson) {
     stopExample();
     practice = null;
     at = step;
-    store.setGuideStep(lesson.id, lesson.steps.indexOf(steps[at]));
+    if (level === 1) store.setGuideStep(lesson.id, lesson.steps.indexOf(steps[at]));
     heard = 0;
+    slips = 0;
     hud.say('');
     show().focus({ preventScroll: true });
     body.scrollTop = 0;
@@ -184,19 +199,25 @@ export function guideScreen({ engine, fretboard, store, showNeck }, lesson) {
   return {
     element: article,
     neck: Boolean(steps[at].targets),
-    onNote({ midi, legato, soft }) {
+    onNote({ time, midi, legato, soft }) {
       if (engine.now < demoUntil) return 'ignore';
       const targets = positions(steps[at]);
       const place = targets?.[heard];
       if (!place) return undefined;
       if (Math.abs(midi - place.midi) <= PITCH_TOLERANCE) {
+        if (!heard) firstAt = time;
         heard++;
-        if (heard === targets.length && at === steps.length - 1) practice = store.practiced(lesson.id, 100);
+        if (heard === targets.length && at === steps.length - 1) {
+          took = time - firstAt;
+          const fast = !limit || took <= limit;
+          practice = store.record({ lesson: lesson.id, mode: 'scored', percent: fast ? 100 : Math.round((100 * limit) / took), tried: level, level: fast ? level : 0, streak: slips ? 0 : heard, hits: heard });
+        }
         hud.say('Так!', 'ok');
         show();
         return 'ok';
       }
       if (legato || soft) return 'ignore';
+      slips++;
       hud.say(explain(midi, place), 'bad');
       return 'bad';
     },

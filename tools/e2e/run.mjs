@@ -1,8 +1,10 @@
 // npm run e2e [-- --shots папка] [--only слово]: сценарії йдуть паралельно, кожен у своїй копії апки.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-import { parseBars, swingBeat } from '../../app/src/score.js';
 import { LESSONS, TRACKS } from '../../app/src/lessons.js';
+import { lessonNotes, NOTE_PATH } from '../../app/src/note-knowledge.js';
+import { applyEvent, emptyProgress, recordNote } from '../../app/src/progress.js';
+import { parseBars, swingBeat } from '../../app/src/score.js';
 import { parseNote } from '../../app/src/theory.js';
 import { launch, sleep } from './app.mjs';
 
@@ -39,6 +41,32 @@ async function perform(page, l, bpm, latencyFix = 0, change = () => ({})) {
     await page.run(`void __play(${c.midi ?? n.midi ?? midi('A2')}, ${zero + at * beat + latencyFix + (c.late ?? 0)}, ${Math.max(0.12, seconds)})`);
   }
   return (l.bars.length * l.beats + l.beats) * beat * 1000;
+}
+
+/** Прогрес, ніби людина займалася вчора: пройдені уроки { id: рівень } і вивчені ноти. */
+async function seed(page, { lessons = {}, notes = [] }) {
+  const data = emptyProgress();
+  const now = new Date(Date.now() - 86400000);
+  for (const [id, level] of Object.entries(lessons)) applyEvent(data, { lesson: id, mode: 'scored', percent: 91, bpm: lesson(id).bpm ?? null, tried: level, level }, { now, goal: 3 });
+  for (const key of notes) for (const clean of [true, true]) recordNote(data, key, clean, now);
+  await page.run(`localStorage.setItem('gryf.v2', ${JSON.stringify(JSON.stringify(data))})`);
+  await page.send('Page.reload');
+  await page.until(`document.querySelector('.daily-tasks')`);
+}
+
+/** Читає ноти зі стану й грає їх, доки тренажер не закінчить. Повертає, що питали. */
+async function readNotes(page) {
+  const asked = [];
+  await page.until(`document.querySelector('.big-note')`);
+  for (let i = 0; i < 40; i++) {
+    const name = await page.until(`!document.querySelector('.big-note') ? 'кінець' : ${READ_NOTE}`);
+    if (name === 'кінець') return asked;
+    asked.push(name);
+    await page.run(`void __play(${midi(name)}, undefined, 0.3)`);
+    await page.until(`document.querySelector('.big-note')?.dataset.status !== ''`);
+    await page.until(`document.querySelector('.big-note')?.dataset.status !== 'ok'`);
+  }
+  throw new Error(`Тренажер не закінчується: ${asked}`);
 }
 
 const scenarios = {
@@ -203,13 +231,9 @@ const scenarios = {
     assert.equal(await page.text('.goal-status strong'), '1');
   },
 
-  async 'повторення наступного дня зі старим прогресом'(page) {
-    await page.until(`document.querySelector('.daily-plan')`);
-    await page.run(`localStorage.setItem('gryf.v1', JSON.stringify({ progress: { 'first-riff': { best: 91, bpm: 60 } } }))`);
-    await page.send('Page.reload');
-    await page.until(`document.querySelector('.daily-plan')?.innerText.includes('З пам’яті')`);
-    await page.run(`document.querySelector('.daily-plan a').click()`);
-    await page.until(`document.querySelector('.lesson-head h1')?.textContent === 'Перший риф'`);
+  async 'гра з пам’яті наступного дня'(page) {
+    await seed(page, { lessons: { 'first-riff': 1 } });
+    await page.open('#/lesson/first-riff');
     await page.press('Зіграти з пам’яті');
     await page.until(`document.querySelector('.canvas.recall')`);
     assert.equal(await page.run(`getComputedStyle(document.querySelector('.block')).visibility`), 'hidden');
@@ -221,13 +245,12 @@ const scenarios = {
     await page.until(`document.querySelector('.score-number')`);
     assert.match(await page.text('.result'), /Уся мелодія з пам’яті/);
     await page.open('#/');
-    assert.doesNotMatch(await page.text('.daily-plan'), /З пам’яті/);
-    assert.match(await page.text('.card[href="#/lesson/first-riff"]'), /91 % · 60 BPM/);
+    assert.match(await page.text('.card[href="#/lesson/first-riff/1"]'), /91 % · 56 BPM/);
   },
 
   async 'малий екран'(page) {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 880, height: 632, deviceScaleFactor: 1, mobile: false });
-    for (const hash of [...TRACKS.map((t) => t.href), '#/tuner', '#/sound', ...LESSONS.map((l) => `#/lesson/${l.id}`)]) {
+    for (const hash of [...TRACKS.map((t) => t.href), '#/tuner', '#/sound', '#/notes', '#/badges', '#/lesson/ode/notes', ...LESSONS.map((l) => `#/lesson/${l.id}`)]) {
       await page.open(hash);
       assert.equal(await page.run('document.documentElement.scrollWidth <= innerWidth'), true, `горизонтальна прокрутка: ${hash}`);
     }
@@ -266,7 +289,9 @@ const scenarios = {
     await page.until('document.querySelector(".score-number")', length + 5000);
     assert.equal(await page.text('.score-number'), '100 %', await page.text('.counts'));
     assert.match(await page.text('.result'), /Склади риф/);
-    assert.equal(await page.run('document.querySelector(".result a").hash'), '#/lesson/scale-c');
+    assert.match(await page.text('.result h2'), /Базовий рівень пройдено/);
+    assert.equal(await page.run('document.querySelector(".result .row .primary").hash'), '#/lesson/scale-c');
+    assert.equal(await page.run('document.querySelector(".result .notes-gate a").hash'), '#/lesson/scale-em-pent/notes');
     await page.shot('scale-result');
   },
 
@@ -364,7 +389,7 @@ const scenarios = {
     assert.match(await page.text('.result'), /4 з 4/);
     await page.open('#/');
     assert.equal(await page.text('.goal-status strong'), '1');
-    assert.match(await page.text('.card[href="#/lesson/f-sharp"]'), /92 %/);
+    assert.match(await page.text('.card[href="#/lesson/f-sharp/1"]'), /92 %/);
   },
 
   async 'з нуля: струни, пальці, пояснення помилок'(page) {
@@ -795,6 +820,108 @@ Object.assign(scenarios, {
     await page.until(`[...document.querySelectorAll('button')].find((b) => b.textContent === 'Калібрувати')?.disabled`);
   },
 });
+Object.assign(scenarios, {
+  async 'ноти дня відкривають решту задач і дають бейдж'(page) {
+    await seed(page, { lessons: { 'zero-guitar': 1 } });
+    assert.equal(await page.text('.daily-tasks li:first-child small'), 'Ноти дня');
+    assert.ok(await page.run(`document.querySelectorAll('.daily-tasks .locked').length`) >= 2);
+    assert.equal(await page.run(`document.querySelectorAll('.daily-tasks .locked a').length`), 0);
+    await page.run(`document.querySelector('.daily-tasks a.task').click()`);
+    await page.until(`location.hash === '#/notes'`);
+    await page.press('Почати ноти дня');
+    const asked = await readNotes(page);
+    assert.equal(new Set(asked).size, 3);
+    assert.ok(asked.length >= 9, `кожну ноту показують раз і питають двічі: ${asked}`);
+    assert.ok(asked.every((name, i) => name !== asked[i - 1]), `та сама нота двічі поспіль: ${asked}`);
+    await page.until(`/Задачу виконано: ноти дня/.test(document.querySelector('.rewards')?.innerText)`);
+    assert.match(await page.text('.reward-medals'), /Ноти дня/);
+    assert.match(await page.text('.known-count'), /Вивчено 3 з 28/);
+    await page.shot('notes-done');
+    await page.press('До задач дня');
+    await page.until(`document.querySelector('.daily-tasks .done')`);
+    assert.equal(await page.run(`document.querySelectorAll('.daily-tasks .locked').length`), 0);
+    await page.shot('tasks-open');
+    await page.open('#/badges');
+    assert.ok(Number(await page.text('.badge-total strong')) >= 2);
+    assert.match(await page.text('.badge-card:not(.locked)'), /Ноти дня/);
+    await page.shot('badges-first');
+  },
+
+  async 'без нот вищий рівень закрито, після нот відкрито'(page) {
+    await seed(page, { lessons: { 'song-buns': 1 } });
+    await page.open('#/lesson/song-buns/2');
+    assert.equal(await page.run(`document.querySelectorAll('.level-option.locked').length`), 2);
+    assert.equal(await page.run(`document.querySelector('.level-option[aria-current]').textContent.includes('Базовий')`), true);
+    assert.match(await page.text('.notes-gate'), /Соль, Ля, Сі/);
+    await page.shot('level-locked');
+    await page.press('Вчити ноти');
+    await page.until(`location.hash === '#/lesson/song-buns/notes'`);
+    await page.press('Почати');
+    await readNotes(page);
+    await page.until(`document.querySelector('h1')?.textContent === 'Усі ноти мелодії вивчено'`);
+    await page.press('На середній рівень');
+    await page.until(`document.querySelector('.tempo output')?.textContent === '86 уд/хв'`);
+    assert.equal(await page.run(`document.querySelectorAll('.level-option.locked').length`), 0);
+    assert.equal(await page.run(`Boolean(document.querySelector('.notes-gate'))`), false);
+  },
+
+  async 'гама: з базового одразу на середній, потім майстер'(page) {
+    const l = lesson('scale-c');
+    await seed(page, { lessons: { 'scale-c': 1 }, notes: lessonNotes(l) });
+    await page.open('#/lesson/scale-c');
+    assert.equal(await page.text('.tempo output'), '78 уд/хв');
+    for (const [bpm, done, next] of [[78, 'Середній рівень пройдено', 'Рівень майстра · 112 BPM'], [112, 'Рівень майстра пройдено', null]]) {
+      await page.playAt(bpm, 'Грати з метрономом');
+      const length = await perform(page, l, bpm, 0.04);
+      await page.until(`document.querySelector('.score-number')`, length + 5000);
+      assert.equal(await page.text('.result h2'), done, await page.text('.counts'));
+      if (!next) break;
+      await page.shot('level-up');
+      await page.press(next);
+      await page.until(`document.querySelector('.level-option[aria-current]')?.textContent.includes('Майстер')`);
+      assert.equal(await page.text('.tempo output'), '112 уд/хв');
+      await page.run('__clicks.length = 0');
+    }
+    await page.open('#/scales');
+    await page.press('Майстер');
+    assert.match(await page.text('.course-total'), /Пройдено 1 з 18/);
+  },
+
+  async 'такт дня, акорд за час і нота за три секунди'(page) {
+    await page.open('#/lesson/first-riff');
+    await page.press('Грати такт 1');
+    await page.until(`document.querySelector('.streak')?.textContent === 'З підказкою: такт 1'`, 15000);
+    for (const name of ['E4', 'E4', 'G4', 'E4']) {
+      await page.run(`void __play(${midi(name)}, undefined, 0.26)`);
+      await sleep(330);
+    }
+    await page.until(`/Задачу виконано: такт дня/.test(document.querySelector('.overlay:not([hidden]) .rewards')?.innerText)`);
+    await page.shot('bar-task');
+
+    // Середній рівень акорду: п'ять нот за вісім секунд. Спершу запізно, потім вчасно.
+    await page.open('#/lesson/open-am/2');
+    const am = ['A2', 'E3', 'A3', 'C4', 'E4'];
+    for (const [round, pause] of [[0, 2200], [1, 260]]) {
+      for (const [i, name] of am.entries()) {
+        await page.run(`void __play(${midi(name)}, undefined, 0.3)`);
+        await page.until(`document.querySelectorAll('.targets .done').length === ${i + 1}`);
+        await sleep(i < am.length - 1 ? pause : 0);
+      }
+      assert.match(await page.text('.guide .feedback, .hud .feedback'), round ? /Зіграно за/ : /Треба встигнути за 8 с/);
+      if (!round) await page.press('Ще раз');
+    }
+    assert.equal(await page.run(`document.querySelectorAll('.level-option.done').length`), 2, 'середній зараховує й базовий');
+    await page.shot('guide-timed');
+
+    await page.open('#/lesson/open-strings/3');
+    await page.press('Почати');
+    await page.until(`/Яка це нота/.test(document.querySelector('.feedback').textContent)`);
+    assert.equal(await page.run(`document.querySelector('.note-clock').hidden`), false);
+    await page.shot('note-clock');
+    await page.until(`/струна/.test(document.querySelector('.feedback').textContent)`, 4500);
+    assert.equal(await page.run(`document.querySelector('.hand').classList.contains('shown')`), true);
+  },
+});
 scenarios['нова версія: сповіщення, посилання, більше не нагадувати'].release = 'v99.0.0';
 
 const started = Date.now();
@@ -802,16 +929,18 @@ const AT_ONCE = 5; // більше копій апки заважали б од�
 const queue = Object.entries(scenarios).filter(([name]) => name.includes(only));
 const results = [];
 const runNext = async () => {
-  for (let next = queue.pop(); next; next = queue.pop()) results.push(await attempt(next));
+  // Спершу довгі сценарії з усіма уроками, вони на початку списку: тоді ніхто не чекає на останній.
+  for (let next = queue.shift(); next; next = queue.shift()) results.push(await attempt(next));
 };
 
 async function attempt([name, scenario]) {
+  const begun = Date.now();
   let page;
   try {
     page = await launch(shots, { release: scenario.release });
     const note = await scenario(page);
     assert.deepEqual(page.problems, [], 'помилки в консолі');
-    return [true, name + (note ? ` (${note})` : '')];
+    return [true, `${name}, ${((Date.now() - begun) / 1000).toFixed(0)} с${note ? ` (${note})` : ''}`];
   } catch (err) {
     return [false, `${name}\n    ${err.message.replaceAll('\n', '\n    ')}\n    консоль: ${page?.problems.join('; ') || 'чисто'}`];
   } finally {

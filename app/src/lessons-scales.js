@@ -1,3 +1,5 @@
+import { SCALE_SPEED } from './levels.js';
+
 // Октава вгору й униз. Верхню ноту граємо один раз, останню тримаємо до кінця такту.
 function scale(names, lesson) {
   const up = names.split(' ');
@@ -10,7 +12,7 @@ function scale(names, lesson) {
   return { kind: 'melody', scale: true, beats: 4, bpm: 56, bars, ...lesson };
 }
 
-export const SCALE_CHAPTERS = [
+const CHAPTERS = [
   {
     title: 'Перші гами',
     lessons: [
@@ -179,3 +181,5 @@ export const SCALE_CHAPTERS = [
     ],
   },
 ];
+
+export const SCALE_CHAPTERS = CHAPTERS.map((chapter) => ({ ...chapter, lessons: chapter.lessons.map((lesson) => ({ speed: SCALE_SPEED, ...lesson })) }));

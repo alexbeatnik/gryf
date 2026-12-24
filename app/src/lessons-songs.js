@@ -1,5 +1,5 @@
 // Відомі мелодії, щоб вчити їх фразами. Усі давно в суспільному надбанні.
-// Ноти записано в першій позиції, без ладів далі четвертого; формат тактів описано в score.js.
+// Ноти записано в першій позиції, без ладів далі п'ятого; формат тактів описано в score.js.
 // phrases — скільки тактів у кожній фразі, якщо природні рядки довші за два такти.
 
 export const SONG_CHAPTERS = [
@@ -115,6 +115,53 @@ export const SONG_CHAPTERS = [
     ],
   },
   {
+    title: 'Пісні світу',
+    lessons: [
+      {
+        id: 'song-cucaracha',
+        kind: 'melody',
+        title: 'La Cucaracha',
+        text: 'Мексиканська пісня про таргана, який не хоче ходити. Три короткі ноти затакту, і мелодія щоразу стрибає вгору.',
+        bpm: 92,
+        beats: 3,
+        phrases: [3, 2, 2, 2],
+        bars: ['rq re C3e C3e C3e', 'F3q A3e C3e C3e C3e', 'F3q A3h', 'F3e F3e E3e E3e D3e D3e', 'C3q. C3e C3e C3e', 'E3q G3e C3e C3e C3e', 'E3q G3h', 'C4e D4e C4e Bb3e A3e G3e', 'F3h.'],
+      },
+      {
+        id: 'song-bella',
+        kind: 'melody',
+        title: 'Bella Ciao',
+        text: 'Італійська народна пісня, яку співає весь світ. Мінор від Ля. Довга нота починається не на долю, а відразу після короткої, тож рахуй «раз-і».',
+        tip: 'Перші два такти однакові. Вивчи один — і матимеш третину мелодії.',
+        bpm: 84,
+        beats: 4,
+        phrases: [3, 2, 2, 2],
+        bars: ['rh re E3e A3e B3e', 'C4e A3h E3e A3e B3e', 'C4e A3h E3e A3e B3e', 'C4q B3e A3e C4q B3e A3e', 'E4q E4q E4e E4e D4e E4e', 'F4e F4h F4e E4e D4e', 'F4e E4h E4e D4e C4e', 'B3q E4q C4q B3q', 'A3w'],
+      },
+      {
+        id: 'song-scarborough',
+        kind: 'melody',
+        title: 'Scarborough Fair',
+        text: 'Старовинна англійська балада. Звучить мінорно, але з одним світлим звуком: Фа-дієз. Такий лад зветься дорійським.',
+        tip: 'Ля на п’ятому ладу першої струни бери мізинцем, а Соль перед нею — безіменним.',
+        bpm: 96,
+        beats: 3,
+        phrases: [4, 4, 5, 4],
+        bars: ['A3h A3q', 'E4q E4q E4q', 'B3q. C4e B3q', 'A3h.', 'rq E4q G4q', 'A4h G4q', 'E4q F#4q D4q', 'E4h.', 'rh A4q', 'A4h A4q', 'G4h E4q', 'E4q D4q C4q', 'B3h.', 'A3h E4q', 'D4h C4q', 'B3q A3q G3q', 'A3h.'],
+      },
+      {
+        id: 'song-sailor',
+        kind: 'melody',
+        title: 'Drunken Sailor',
+        text: 'Матроська пісня: під неї тягнули канати. Одна довга й дві короткі, «та, та-та», повторюються майже в кожному такті.',
+        tip: 'Короткі ноти грай змінними ударами: вниз, вниз-вгору.',
+        bpm: 66,
+        beats: 4,
+        bars: ['A3e A3s A3s A3e A3s A3s A3e D3e F3e A3e', 'G3e G3s G3s G3e G3s G3s G3e C3e E3e G3e', 'A3e A3s A3s A3e A3s A3s A3e B3e C4e D4e', 'C4e A3e G3e E3e D3q D3q', 'A3q A3e. A3s A3e D3e F3e A3e', 'G3q G3e. G3s G3e C3e E3e G3e', 'A3q A3e. A3s A3e B3e C4e D4e', 'C4e A3e G3e E3e D3q D3q'],
+      },
+    ],
+  },
+  {
     title: 'Далі по грифу',
     lessons: [
       {
@@ -164,7 +211,7 @@ export const SONG_CHAPTERS = [
         kind: 'melody',
         title: 'Колискова Брамса',
         text: 'Розмір три чверті, спокійне погойдування. Найвища нота — Соль на першій струні, туди мелодія піднімається двічі.',
-        bpm: 69,
+        bpm: 70,
         beats: 3,
         bars: ['rh B3e B3e', 'D4q. B3e B3q', 'D4h B3e D4e', 'G4q F#4q. E4e', 'E4q D4q A3e B3e', 'C4q A3q A3e B3e', 'C4h A3e C4e', 'F#4e E4e D4q F#4q', 'G4h.'],
       },

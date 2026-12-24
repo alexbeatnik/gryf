@@ -3,8 +3,10 @@ import { BLUES_CHAPTERS } from './lessons-blues.js';
 import { SONG_CHAPTERS } from './lessons-songs.js';
 import { SCALE_CHAPTERS } from './lessons-scales.js';
 import { STYLE_TRACKS } from './lessons-styles.js';
+import { SCALE_SPEED } from './levels.js';
 
 // Основна програма. Щоб додати урок, допиши об'єкт у потрібний розділ.
+// bpm — темп базового рівня; темпи середнього рівня й майстра рахує levels.js.
 //   notes  — читання нот: pool — ноти, які можуть випасти
 //   rhythm — ритм: такти з «x», висота не важлива
 //   melody — мелодія: такти з нотами (формат описано в score.js)
@@ -397,6 +399,7 @@ const BASIC_CHAPTERS = [
         title: 'Гама До мажор',
         text: 'Від п’ятої струни до другої і назад. Це найкраща щоденна розминка: починай повільно й додавай темп, коли виходить без помилок.',
         bpm: 66,
+        speed: SCALE_SPEED,
         beats: 4,
         bars: ['C3q D3q E3q F3q', 'G3q A3q B3q C4q', 'C4q B3q A3q G3q', 'F3q E3q D3q C3q'],
       },

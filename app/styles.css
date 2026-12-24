@@ -60,6 +60,10 @@
   --pearl: #e9e6dc;
   --skin: #e8b999;
   --body-wood: #c98548;
+  /* Ступені бейджів: бронза, срібло, золото */
+  --tier1: #c98352;
+  --tier2: #a9b4bf;
+  --tier3: #eebb3f;
   --display: 'Unbounded', 'Onest', system-ui, sans-serif;
   --text: 'Onest', system-ui, sans-serif;
 }
@@ -722,6 +726,95 @@ main {
   font-size: 17px;
   font-weight: 600;
 }
+/* ---- Рівні уроку ---- */
+.levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 460px;
+}
+.level-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 9px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--sheet);
+  text-decoration: none;
+  font-size: 14px;
+  line-height: 1.3;
+}
+.level-mark {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--cover);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+.level-mark .icon {
+  width: 14px;
+  height: 14px;
+}
+.level-rule {
+  color: var(--muted);
+  font-size: 12px;
+}
+a.level-option:hover {
+  border-color: var(--action);
+}
+.level-option.done .level-mark {
+  background: var(--ok);
+  color: var(--sheet);
+}
+.level-option[aria-current] {
+  background: var(--tint);
+  border-color: var(--action);
+}
+.level-option[aria-current]:not(.done) .level-mark {
+  background: var(--action);
+  color: var(--on-action);
+}
+.level-option.locked {
+  border-style: dashed;
+  color: var(--muted);
+}
+.notes-gate,
+.task-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+  background: var(--warm);
+  border-radius: 15px;
+  text-align: left;
+}
+.task-banner {
+  background: var(--tint);
+}
+:is(.notes-gate, .task-banner) > .icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+:is(.notes-gate, .task-banner) > div {
+  flex: 1;
+}
+:is(.notes-gate, .task-banner) p {
+  color: var(--muted);
+  font-size: 14px;
+}
+:is(.notes-gate, .task-banner) .button {
+  flex: none;
+}
+
 .practice-modes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 218px), 1fr));
@@ -901,65 +994,156 @@ main {
   color: var(--muted);
   font-size: 14px;
 }
-.daily-plan {
+.section-head {
   display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 16px 0;
-  margin: -10px 0 -6px;
-  border-block: 1px solid var(--line);
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 14px;
 }
-.daily-plan h2 {
-  font: 650 17px/1.3 var(--text);
-  color: var(--action);
-  flex: none;
+.section-head h2 {
+  font-size: 17px;
+  font-weight: 600;
 }
-.daily-plan p {
+.section-head p {
   color: var(--muted);
-  font-size: 15px;
-}
-.daily-plan ol {
-  flex: 1;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 18px;
-}
-.daily-plan ol:has(li:nth-child(4)) {
-  grid-auto-flow: row;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-}
-.daily-plan a {
-  height: 100%;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  text-decoration: none;
   font-size: 14px;
-  line-height: 1.3;
-  font-weight: 550;
 }
-.daily-plan a:hover span:nth-child(2) {
+.section-head > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--action);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.section-head > a:hover {
   text-decoration: underline;
 }
-.plan-index {
+.section-head .icon {
+  width: 17px;
+  height: 17px;
+}
+.daily-tasks,
+.next-ideas {
+  display: grid;
+  gap: 12px;
+}
+.daily-tasks ol,
+.next-ideas ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 208px), 1fr));
+  gap: 12px;
+}
+.task {
+  display: flex;
+  gap: 12px;
+  height: 100%;
+  padding: 14px;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  text-decoration: none;
+}
+a.task:hover,
+.next-ideas a:hover {
+  border-color: var(--action);
+}
+.task-icon {
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  width: 30px;
-  height: 30px;
   flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
   background: var(--tint);
   color: var(--action);
 }
-.daily-plan li:first-child .plan-index {
+.task-body {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.task-body small,
+.task-body span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.task-body strong {
+  font-size: 15px;
+}
+.daily-tasks li:not(.done, .locked):first-child .task,
+.daily-tasks .done + li:not(.done, .locked) .task {
+  background: var(--tint);
+  border-color: var(--tint-line);
+}
+.daily-tasks li:not(.done, .locked):first-child .task-icon,
+.daily-tasks .done + li:not(.done, .locked) .task-icon {
   background: var(--action);
   color: var(--on-action);
 }
-.daily-plan .icon {
-  width: 15px;
-  height: 15px;
+.daily-tasks .done .task-icon {
+  background: var(--ok);
+  color: var(--sheet);
+}
+.daily-tasks .locked .task {
+  background: none;
+  border-style: dashed;
+}
+.daily-tasks .locked .task-icon {
+  background: var(--cover);
   color: var(--muted);
+}
+.next-ideas a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  text-decoration: none;
+}
+.next-ideas a > span {
+  display: grid;
+  gap: 2px;
+}
+.next-ideas small {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.next-ideas .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.player-level {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--tint-line);
+}
+.player-level h3 {
+  margin: 0;
+  color: var(--muted);
+  font: 500 13px/1.4 var(--text);
+}
+.player-level strong {
+  color: var(--action);
+}
+.player-level p {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 13px;
 }
 .practice-tip {
   font-size: 15px;
@@ -1276,6 +1460,20 @@ main {
   height: 15px;
   margin: 0 4px 1px 0;
   color: var(--muted);
+}
+.card-levels {
+  display: flex;
+  gap: 4px;
+  margin-top: 5px;
+}
+.card-levels i {
+  width: 18px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.card-levels .on {
+  background: var(--ok);
 }
 .card-art {
   position: relative;
@@ -1638,6 +1836,254 @@ main {
 }
 .stage .big-note + .row {
   padding: 12px 24px;
+}
+
+.note-clock {
+  height: 5px;
+  width: min(320px, 60vw);
+  margin: 10px auto;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--line);
+}
+.note-clock i {
+  display: block;
+  height: 100%;
+  background: var(--time);
+  transform-origin: left;
+  animation: note-clock var(--seconds) linear forwards;
+}
+@keyframes note-clock {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* ---- Ноти, бейджі, нагороди ---- */
+.page-head {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.page-rewards {
+  display: grid;
+  gap: 10px;
+}
+.known-count {
+  font-weight: 600;
+}
+.note-strings {
+  display: grid;
+  gap: 8px;
+}
+.note-strings > li {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.note-strings > li > ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.note-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 9px;
+  color: var(--muted);
+}
+.note-chip small {
+  font-size: 12px;
+}
+.note-chip .icon {
+  width: 14px;
+  height: 14px;
+}
+.note-chip.started {
+  border-style: solid;
+  color: var(--ink);
+}
+.note-chip.known {
+  border: 1px solid var(--tint-line);
+  background: var(--tint);
+  color: var(--action);
+}
+.medal {
+  width: 48px;
+  height: 52px;
+}
+.medal-pick {
+  fill: var(--tier);
+}
+.medal-icon {
+  fill: none;
+  stroke: #1d1a16;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tier-1 {
+  --tier: var(--tier1);
+}
+.tier-2 {
+  --tier: var(--tier2);
+}
+.tier-3 {
+  --tier: var(--tier3);
+}
+.medal.empty .medal-pick {
+  fill: var(--cover);
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+.medal.empty .medal-icon {
+  stroke: var(--muted);
+  opacity: 0.55;
+}
+.rewards {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+.page-rewards .rewards,
+.guide-text .rewards {
+  justify-items: start;
+}
+.reward-task {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ok);
+  font-weight: 600;
+}
+.reward-task .icon {
+  width: 17px;
+  height: 17px;
+}
+/* Після вправи бейджі стоять в один рядок, щоб кнопки лишалися на екрані. */
+.reward-row,
+.reward-medals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 18px;
+}
+.page-rewards .reward-row,
+.page-rewards .reward-medals,
+.guide-text .reward-row,
+.guide-text .reward-medals {
+  justify-content: start;
+}
+.reward-medals li {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 8px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.3;
+}
+.reward-medals .medal {
+  grid-row: span 2;
+  align-self: center;
+  width: 32px;
+  height: 35px;
+}
+.reward-medals.wide {
+  justify-content: start;
+  gap: 14px 20px;
+}
+.reward-medals.wide li {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  width: 116px;
+  text-align: center;
+}
+.reward-medals.wide .medal {
+  grid-row: auto;
+  width: 48px;
+  height: 52px;
+}
+.reward-medals.wide strong {
+  margin-top: 5px;
+}
+.reward-medals span {
+  color: var(--muted);
+}
+.reward-more {
+  color: var(--action);
+  font-size: 14px;
+  font-weight: 600;
+}
+.badge-total strong {
+  font: 600 24px/1 var(--display);
+  color: var(--action);
+}
+.badge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
+  gap: 12px;
+}
+.badge-card {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  padding: 14px;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+}
+.badge-card.locked {
+  background: none;
+}
+.badge-card h3 {
+  margin: 0;
+  font: 600 15px/1.3 var(--text);
+}
+.badge-tiers {
+  display: flex;
+  justify-content: space-between;
+}
+.badge-tiers li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.badge-how {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.badge-progress {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.badge-progress progress {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  appearance: none;
+  border: 0;
+}
+.badge-progress progress::-webkit-progress-bar {
+  border-radius: 3px;
+  background: var(--cover);
+}
+.badge-progress progress::-webkit-progress-value {
+  border-radius: 3px;
+  background: var(--action);
 }
 
 /* ---- Підсумок ---- */
@@ -2532,6 +2978,9 @@ main {
   }
 }
 @media (max-width: 1000px) {
+  .daily-tasks ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .guide {
     gap: 28px;
     padding: 12px 28px;
@@ -2545,13 +2994,9 @@ main {
   }
 }
 @media (max-width: 740px) {
-  .daily-plan {
-    display: grid;
-    gap: 10px;
-  }
-  .daily-plan ol {
-    grid-auto-flow: row;
-    gap: 10px;
+  .notes-gate,
+  .task-banner {
+    flex-wrap: wrap;
   }
   body:not(.stage) #top {
     flex-wrap: wrap;

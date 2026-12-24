@@ -2,17 +2,20 @@
 
 import { renderBacking } from '../backing.js';
 import { judgeJam, noteRole } from '../blues.js';
+import { PASS_PERCENT } from '../lessons.js';
+import { levelAt, tempos } from '../levels.js';
 import { bluesScale, boxPositions, chordName, fingerFor, fullName, midiToName, parseChord, parseNote, pitchClass } from '../theory.js';
 import { h, icon, plural, segmented } from '../ui.js';
-import { createHud, lessonHeader, resultPanel, setStage, soundTrouble } from './shared.js';
+import { createHud, lessonHeader, levelPicker, openLevel, resultPanel, setStage, soundTrouble } from './shared.js';
 
 const ENOUGH_NOTES = 12; // на один квадрат
 
-export function jamScreen({ engine, fretboard, store }, lesson) {
+export function jamScreen({ engine, fretboard, store }, lesson, asked) {
   const key = pitchClass(parseNote(`${lesson.jam.key}4`).midi);
   const { chords, beats } = lesson;
   const trouble = soundTrouble(engine);
-  let bpm = lesson.bpm;
+  let bpm = tempos(lesson)[openLevel(lesson, store, asked).level - 1];
+  const levels = h('div');
   let loops = 2;
   let run = null;
   let raf = 0;
@@ -38,15 +41,17 @@ export function jamScreen({ engine, fretboard, store }, lesson) {
   function showTempo(value) {
     bpm = value;
     bpmText.textContent = `${bpm} уд/хв`;
+    levels.replaceChildren(levelPicker(lesson, store, { level: levelAt(lesson, bpm), missing: [] }));
   }
 
   function showIntro(result = null) {
     setStage(false);
+    showTempo(bpm);
     showScale(chords[0]);
     article.replaceChildren(
-      lessonHeader(lesson, store, { facts: [`${plural(chords.length, 'такт', 'такти', 'тактів')} у квадраті`] }),
+      lessonHeader(lesson, store, { level: levelAt(lesson, bpm), levels, facts: [`${plural(chords.length, 'такт', 'такти', 'тактів')} у квадраті`] }),
       trouble.element,
-      result,
+      result ?? '',
       h('section', { class: 'lesson-section' },
         h('h2', {}, 'Налаштування джему'),
         h('div', { class: 'row jam-settings' }, main, loopChoice, h('label', { class: 'tempo' }, h('span', {}, 'Темп'), slider, bpmText)),
@@ -120,7 +125,9 @@ export function jamScreen({ engine, fretboard, store }, lesson) {
     }
     const byScale = lesson.jam.goal === 'scale';
     const percent = byScale ? r.insidePercent : r.changesPercent;
-    const practice = store.practiced(lesson.id, percent, bpm);
+    const tried = levelAt(lesson, bpm);
+    const level = percent >= PASS_PERCENT ? tried : 0;
+    const practice = store.record({ lesson: lesson.id, mode: 'scored', percent, bpm, tried, level, hits: r.inside });
     if (!byScale) {
       for (const c of r.changes) {
         const cell = cells[c.bar % chords.length];
@@ -133,14 +140,13 @@ export function jamScreen({ engine, fretboard, store }, lesson) {
         h('p', {}, byScale ? `У гамі або акорді: ${r.inside} з ${r.notes} нот.` : `Зміна акорду зустріла його ноту: ${hits} з ${r.changes.length} разів. У гамі: ${r.insidePercent} %.`),
         r.longestRest < 2 && h('p', {}, 'Ти граєш без жодної паузи. Спробуй замовкати на дві долі після кожної фрази: у тиші наступна звучить сильніше.'),
         !byScale && percent < 80 && h('p', {}, 'Готуй ноту заздалегідь: за такт до зміни вже знай, куди поставиш палець.'),
-      ].filter(Boolean), { practice }),
+      ].filter(Boolean), { store, level, practice }),
     );
   }
 
   const onState = () => engine.state === 'error' && (run || preparing) && stop();
   engine.addEventListener('state', onState);
   fretboard.setArea({ ...lesson, view: [lesson.position - 2, lesson.position + 4] });
-  showTempo(bpm);
   showIntro();
 
   return {
