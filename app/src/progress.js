@@ -10,11 +10,13 @@ export const emptyProgress = () => ({
   attempts: {}, // id уроку -> остання спроба { mode, percent, bpm, level, tried, day }
   guideSteps: {}, // id уроку -> поточний крок знайомства
   notes: {}, // ключ ноти -> { seen, right, run, learned, day }
+  quiz: {}, // запитання без гітари -> { seen, right }
   practice: {}, // «2026-12-17» -> скільки вправ закінчено
   counters: { row: [0, 0, 0], clean: [0, 0, 0] }, // решта лічильників — числа, з'являються самі
   tasksDone: {}, // вид задачі -> скільки виконано на кожному рівні
   daily: null, // { day, tasks }
   awards: {}, // «родина:ступінь» -> { count, day }
+  playedAt: null, // коли грали востаннє, мс
 });
 
 export const dayKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -97,7 +99,7 @@ function countResult(data, event) {
 /**
  * Записує зігране й каже, що з того вийшло. event:
  *   lesson — id уроку; null для нот дня
- *   mode — scored (залік) | free | learn | recall (без метронома) | notes (вивчення нот) | bar (один такт)
+ *   mode — scored (залік) | free | learn | recall (без метронома) | notes (вивчення нот) | bar (один такт) | warmup (розминка)
  *   percent, bpm — результат; streak — найдовша серія без помилок; hits — правильних нот
  *   tried — рівень, на якому грали; level — рівень, який зараховано, 0 — жодного
  *   bar — номер такту від нуля
@@ -111,7 +113,9 @@ export function applyEvent(data, event, { now, goal }) {
   let count = data.practice[day] ?? 0;
   let outcome = { record: false, raised: false };
 
+  // Один такт і розминка — ще не вправа, тож у денну ціль не йдуть.
   if (e.mode === 'bar') add(counters, 'drill');
+  else if (e.mode === 'warmup') add(counters, 'warmup');
   else {
     count = countDay(data, day, now);
     if (count === goal) add(counters, 'goal');

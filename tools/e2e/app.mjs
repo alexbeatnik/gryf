@@ -98,6 +98,9 @@ addEventListener('DOMContentLoaded', () => {
     if (out.textContent !== text) out.textContent = text;
     const ok = 'Зараховано: ' + document.querySelectorAll('.note.is-ok').length;
     if (counted.textContent !== ok) counted.textContent = ok;
+    // Без грифа внизу стоять кнопки вправи: панель їх накрила б.
+    const bottom = document.getElementById('neck')?.hidden && document.body.classList.contains('stage') ? '72px' : '8px';
+    if (panel.style.bottom !== bottom) panel.style.bottom = bottom;
   }, 100);
   document.body.append(panel);
 });`;

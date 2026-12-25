@@ -31,7 +31,10 @@ STEP 3: Такт дня
     SET {note} = E4
     SET {count} = 4
     USE Тестова гітара.Note
-    WAIT FOR 'Задачу виконано: такт дня' to be visible
+    WAIT FOR 'Новий бейдж!' to be visible
+    CLICK the 'Закрити сповіщення' button
+    VERIFY that 'Новий бейдж!' is NOT present
+    VERIFY that 'Задачу виконано: такт дня' is present
 
 STEP 4: Бейдж на сторінці бейджів
     CLICK the 'Усі бейджі' link

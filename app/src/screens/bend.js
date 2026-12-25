@@ -14,7 +14,7 @@ const W = 900;
 const H = 300;
 const LEFT = 120;
 
-export function bendScreen({ engine, fretboard, store }, lesson, asked) {
+export function bendScreen({ engine, fretboard, store, warmUp }, lesson, asked) {
   const chosen = openLevel(lesson, store, asked);
   const { level } = chosen;
   const rule = bendRule(level); // що вищий рівень, то вужча смуга й довше тримати
@@ -100,7 +100,7 @@ export function bendScreen({ engine, fretboard, store }, lesson, asked) {
   async function start() {
     if (starting || round) return;
     starting = true;
-    const ready = engine.state === 'on' || await engine.enable();
+    const ready = (engine.state === 'on' || await engine.enable()) && article.isConnected && await warmUp(lesson);
     starting = false;
     if (!ready || !article.isConnected) return;
     engine.silence();

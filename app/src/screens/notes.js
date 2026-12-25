@@ -20,7 +20,7 @@ const PORTION = 4; // більше нових нот за раз не втрим
  *   round — урок на оцінку; review — повторення складних; learn — доки кожну не вивчено сьогодні.
  * seconds — скільки думати над нотою, далі рука підкаже. mix — знайомі ноти, з якими чергувати нові.
  */
-export function createTrainer({ engine, fretboard, store, article, blues = false, onExit }) {
+export function createTrainer({ engine, fretboard, store, warmUp, article, lesson = null, onExit }) {
   const hud = createHud(onExit);
   const sheet = h('div', { class: 'big-note' });
   const roundCount = h('span', { class: 'muted' });
@@ -37,7 +37,7 @@ export function createTrainer({ engine, fretboard, store, article, blues = false
   async function begin({ keys, kind, mix = [], length = null, seconds = null, onDone }) {
     if (starting || round) return;
     starting = true;
-    const ready = engine.state === 'on' || await engine.enable();
+    const ready = (engine.state === 'on' || await engine.enable()) && article.isConnected && await warmUp(lesson);
     starting = false;
     if (!ready || !article.isConnected) return;
     engine.silence();
@@ -160,7 +160,7 @@ export function createTrainer({ engine, fretboard, store, article, blues = false
 
       round.tries++;
       fretboard.showHand(place);
-      say(explain(midi, place, blues), 'bad');
+      say(explain(midi, place, lesson?.blues), 'bad');
       return 'bad';
     },
   };
@@ -169,11 +169,11 @@ export function createTrainer({ engine, fretboard, store, article, blues = false
 const spots = (places) => places.map((p) => ({ ...p.position, name: p.name, midi: p.midi, finger: p.finger, strong: true }));
 
 /** Урок із нотами. */
-export function notesScreen({ engine, fretboard, store }, lesson, asked) {
+export function notesScreen({ engine, fretboard, store, warmUp }, lesson, asked) {
   const trouble = soundTrouble(engine);
   const article = h('article', { class: 'lesson' });
   const listen = notePreview(engine, store, lesson);
-  const trainer = createTrainer({ engine, fretboard, store, article, blues: lesson.blues, onExit: showIntro });
+  const trainer = createTrainer({ engine, fretboard, store, warmUp, article, lesson, onExit: showIntro });
   const places = new Map(lesson.pool.map((n) => noteKey(n, lesson.position)).map((key) => [key, placeOf(key)]));
   const chosen = openLevel(lesson, store, asked);
   const { level } = chosen;
@@ -261,11 +261,11 @@ export function notesScreen({ engine, fretboard, store }, lesson, asked) {
 }
 
 /** Ноти мелодії, без яких не відкриються вищі рівні. Вчимо по кілька, доки не знайомі всі. */
-export function learnNotesScreen({ engine, fretboard, store }, lesson) {
+export function learnNotesScreen({ engine, fretboard, store, warmUp }, lesson) {
   const trouble = soundTrouble(engine);
   const article = h('article', { class: 'lesson' });
   const listen = notePreview(engine, store, lesson);
-  const trainer = createTrainer({ engine, fretboard, store, article, blues: lesson.blues, onExit: showIntro });
+  const trainer = createTrainer({ engine, fretboard, store, warmUp, article, lesson, onExit: showIntro });
   const portion = () => unknownNotes(lesson, store.noteStats).slice(0, PORTION);
   const known = () => lessonNotes(lesson).filter((key) => store.noteStats[key]?.learned);
   const start = () => trainer.begin({ keys: portion(), mix: known(), kind: 'learn', onDone: finish });

@@ -128,3 +128,18 @@ test('рівень гравця росте від уроків і вивчени
   learn(data, ['E4', 'B3', 'G3', 'D3', 'A2', 'E2', 'F4', 'G4', 'C4', 'D4']);
   assert.equal(playerLevel(data).level, 2);
 });
+test('нові розділи не зсувають номери старих: здобуті бейджі лишаються на місці', () => {
+  const id = (title) => FAMILIES.filter((f) => f.id.startsWith('chapter-') && f.title === title).map((f) => f.id);
+  assert.deepEqual(id('Шафл'), ['chapter-blues-1']);
+  assert.deepEqual(id('Відомі мелодії'), ['chapter-blues-3']);
+  assert.deepEqual(id('Джем'), ['chapter-blues-7']);
+  assert.deepEqual(id('Повільний блюз'), ['chapter-blues-slow']);
+  assert.deepEqual(id('Спритні пальці'), ['chapter-basics-hands']);
+});
+test('розминка рахується окремо й не проходить уроків', () => {
+  const data = emptyProgress();
+  const first = applyEvent(data, { mode: 'warmup', percent: 90, bpm: 60, streak: 5, hits: 46 }, { now: thursday, goal: 3 });
+  assert.equal(data.counters.warmup, 1);
+  assert.ok(first.badges.length >= 1);
+  assert.deepEqual(data.progress, {});
+});

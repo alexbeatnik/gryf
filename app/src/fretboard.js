@@ -2,7 +2,7 @@
 // Перша струна вгорі, як видно гравцеві, коли гітара лежить струнами до нього; тому й пальці згори.
 
 import { label, svg } from './svg.js';
-import { letterName, midiToName, positionFor, positionsOf, solfege, STRINGS } from './theory.js';
+import { describePosition, letterName, midiToName, positionFor, positionsOf, solfege, STRINGS } from './theory.js';
 
 const LEFT = 118;
 const RIGHT = 1190;
@@ -20,7 +20,8 @@ export function createFretboard() {
   const pattern = svg('g');
   const hand = svg('g', { class: 'hand' });
   const heard = svg('g');
-  const root = svg('svg', { viewBox: `0 0 1200 ${BOTTOM + 44}`, class: 'fretboard', role: 'img', 'aria-label': 'Гриф гітари, перша струна зверху' }, neck, pattern, hand, heard);
+  const hits = svg('g', { class: 'hits' });
+  const root = svg('svg', { viewBox: `0 0 1200 ${BOTTOM + 44}`, class: 'fretboard', role: 'img', 'aria-label': 'Гриф гітари, перша струна зверху' }, neck, pattern, hand, heard, hits);
 
   const fingers = [1, 2, 3, 4].map((n) =>
     svg('g', { class: `finger f${n}` }, svg('rect', { x: -17, y: -330, width: 34, height: 347, rx: 17 }), svg('circle', { r: 13 }), label(0, 5.5, String(n), 'finger-number')),
@@ -32,6 +33,7 @@ export function createFretboard() {
   let strings = [];
   let timer = null;
   let guide = null; // { position, finger } — куди зараз показує рука
+  let shape = null; // акорд, який рука тримає
 
   const fretX = (n) => LEFT + ((distance(n) - distance(view[0])) / (distance(view[1]) - distance(view[0]))) * (RIGHT - LEFT);
   // Палець стоїть ближче до правого поріжка: там, де й треба притискати.
@@ -58,7 +60,7 @@ export function createFretboard() {
         f > lo ? label((fretX(f - 1) + fretX(f)) / 2, BOTTOM + 38, `${f} лад`, 'fret-number') : null,
       ]).filter(Boolean),
       ...strings,
-      ...STRINGS.map((s) => label(10, stringY(s.number) + 5.5, `${s.number}  ${solfege(s.name)}`, 'string-name', 'start')),
+      ...STRINGS.map((s) => label(10, stringY(s.number) + 5.5, area.bare ? String(s.number) : `${s.number}  ${solfege(s.name)}`, 'string-name', 'start')),
     );
   }
 
@@ -84,15 +86,16 @@ export function createFretboard() {
 
   const api = {
     element: root,
-    /** Яку частину грифа показати й де стоїть рука, поки нічого не грають. */
-    setArea({ position = null, blues = false, view: next = [0, 5] }) {
-      area = { position, blues };
+    /** Яку частину грифа показати й де стоїть рука, поки нічого не грають. bare — без назв струн, коли про них питають. */
+    setArea({ position = null, blues = false, view: next = [0, 5], bare = false }) {
+      area = { position, blues, bare };
       view = next;
       drawNeck();
     },
     /** Показати рукою: { position: { string, fret }, finger, helpers? }. helpers — пальці, що підпирають при підтяжці. */
     showHand(place, chord) {
       guide = place;
+      shape = chord;
       const { position, finger, helpers = [] } = place;
       const base = finger ? position.fret - finger + 1 : (area.position ?? 1);
       const pressed = finger ? [{ ...position, finger }, ...helpers.map((n) => ({ string: position.string, fret: base + n - 1, finger: n }))] : [];
@@ -106,9 +109,19 @@ export function createFretboard() {
       hand.setAttribute('class', 'hand');
       strings.forEach((s) => s.classList.remove('target'));
     },
-    /** Постійна підказка: [{ string, fret, midi, name?, finger?, strong? }]. */
+    /** Запам'ятати, що показано. Повертає функцію, яка це відновить. */
+    snapshot() {
+      const saved = { area, view, places: [...pattern.childNodes], guide, shape };
+      return () => {
+        api.setArea({ ...saved.area, view: saved.view });
+        pattern.replaceChildren(...saved.places);
+        if (saved.guide) api.showHand(saved.guide, saved.shape);
+        else api.hideHand();
+      };
+    },
+    /** Постійна підказка: [{ string, fret, midi, name?, text?, finger?, strong? }]. text — що написати замість назви ноти. */
     showPattern(places) {
-      pattern.replaceChildren(...places.filter(visible).map((p) => spot(p, `pattern${p.strong ? ' strong' : ''}${p.finger ? ` fill-f${p.finger}` : ''}`, p.name ? letterName(p.name) : nameOf(p.midi))));
+      pattern.replaceChildren(...places.filter(visible).map((p) => spot(p, `pattern${p.strong ? ' strong' : ''}${p.finger ? ` fill-f${p.finger}` : ''}`, p.text ?? (p.name ? letterName(p.name) : nameOf(p.midi)))));
     },
     /** Почута нота: струна здригається, місце світиться. */
     showHeard(midi, status = 'heard', name = null) {
@@ -126,8 +139,38 @@ export function createFretboard() {
       }
       timer = setTimeout(() => heard.replaceChildren(), 900);
     },
+    /** Дати вибирати місця мишкою або стрілками й Enter: pick({ string, fret, midi }). null — більше не питаємо. */
+    ask(pick) {
+      root.setAttribute('role', pick ? 'group' : 'img');
+      if (!pick) return hits.replaceChildren();
+      const [lo, hi] = view;
+      const frets = Array.from({ length: hi - lo + (lo === 0 ? 1 : 0) }, (_, i) => i + (lo === 0 ? 0 : lo + 1));
+      const cells = STRINGS.map((s, row) => frets.map((fret, column) => {
+        const x = fret === 0 ? LEFT - 84 : fretX(fret - 1);
+        const width = fret === 0 ? 72 : fretX(fret) - x;
+        const cell = svg('g', { class: 'hit', role: 'button', tabindex: row + column ? -1 : 0, 'aria-label': describePosition({ string: s.number, fret }) },
+          svg('rect', { x, y: stringY(s.number) - STEP / 2, width, height: STEP }),
+          svg('circle', { cx: spotX(fret), cy: stringY(s.number), r: 12 }));
+        const choose = () => pick({ string: s.number, fret, midi: s.midi + fret });
+        cell.addEventListener('click', choose);
+        cell.addEventListener('keydown', (e) => {
+          const move = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+          const next = move && cells[row + move[0]]?.[column + move[1]];
+          if (next) {
+            cell.setAttribute('tabindex', -1);
+            next.setAttribute('tabindex', 0);
+            next.focus();
+          } else if (e.key === 'Enter' || e.key === ' ') choose();
+          else if (!move) return;
+          e.preventDefault();
+        });
+        return cell;
+      }));
+      hits.replaceChildren(...cells.flat());
+    },
     clear() {
       clearTimeout(timer);
+      api.ask(null);
       heard.replaceChildren();
       pattern.replaceChildren();
       api.hideHand();

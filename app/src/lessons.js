@@ -1,7 +1,9 @@
 import { OPEN_CHORDS } from './theory.js';
 import { BLUES_CHAPTERS } from './lessons-blues.js';
 import { SONG_CHAPTERS } from './lessons-songs.js';
+import { CLASSIC_CHAPTERS } from './lessons-classic.js';
 import { SCALE_CHAPTERS } from './lessons-scales.js';
+import { SILENT_CHAPTERS } from './lessons-silent.js';
 import { STYLE_TRACKS } from './lessons-styles.js';
 import { SCALE_SPEED } from './levels.js';
 
@@ -11,6 +13,7 @@ import { SCALE_SPEED } from './levels.js';
 //   rhythm — ритм: такти з «x», висота не важлива
 //   melody — мелодія: такти з нотами (формат описано в score.js)
 //   guide  — знайомство по кроках: малюнок, пояснення, а targets апка чекає почути
+//   quiz   — запитання про ноти без гітари (lessons-silent.js)
 
 const BASIC_CHAPTERS = [
   {
@@ -469,10 +472,134 @@ const BASIC_CHAPTERS = [
       },
     ],
   },
+  {
+    key: 'chords',
+    title: 'Акорди рок-н-ролу',
+    lessons: [
+      {
+        id: 'open-e', kind: 'guide', title: 'Мі мажор · E',
+        text: 'Найгучніший відкритий акорд: звучать усі шість струн. Від Мі мінору він відрізняється одним пальцем.',
+        goal: 'Збери Мі мажор',
+        steps: [{
+          title: 'Мі мажор · E', chord: 'E', targets: OPEN_CHORDS.E.map((place) => place.name),
+          text: 'Постав Мі мінор: середній — другий лад п’ятої струни, безіменний — другий лад четвертої. Додай вказівний на перший лад третьої. Перебери всі шість струн від шостої до першої.',
+          success: 'Усі шість нот звучать. Підніми й постав вказівний: почуєш, як сумний акорд стає веселим.',
+        }],
+      },
+      {
+        id: 'open-a', kind: 'guide', title: 'Ля мажор · A',
+        text: 'Три пальці на одному ладу, поруч, як у черзі.',
+        goal: 'Збери Ля мажор',
+        steps: [{
+          title: 'Ля мажор · A', chord: 'A', targets: OPEN_CHORDS.A.map((place) => place.name),
+          text: 'Усі три пальці на другому ладу: вказівний на четвертій струні, середній на третій, безіменний на другій. П’ята й перша відкриті. Стань кінчиками пальців, щоб перша струна не заглухла.',
+          success: 'П’ять нот на місці. Шосту струну не чіпай: починай удар із п’ятої.',
+        }],
+      },
+      {
+        id: 'open-d', kind: 'guide', title: 'Ре мажор · D',
+        text: 'Маленький трикутник на трьох тонких струнах.',
+        goal: 'Збери Ре мажор',
+        steps: [{
+          title: 'Ре мажор · D', chord: 'D', targets: OPEN_CHORDS.D.map((place) => place.name),
+          text: 'Вказівний — другий лад третьої струни, безіменний — третій лад другої, середній — другий лад першої. Четверта відкрита, це бас. П’ята й шоста мовчать.',
+          success: 'Чотири ноти звучать. Удар починай із четвертої струни.',
+        }],
+      },
+      {
+        id: 'change-a-d-e',
+        kind: 'melody',
+        title: 'Три акорди: A, D, E',
+        goal: 'Зміни три акорди без зупинки',
+        text: 'На цих трьох акордах стоїть увесь рок-н-рол і весь блюз у Ля. На «раз» зіграй бас, потім три струни вгору. Акорд тримай до кінця такту.',
+        tip: 'Безіменний у A та D лишається на другій струні: він лише зсувається на лад.',
+        challenge: 'Зіграй ті самі акорди ударами вниз, по чотири на такт. Виходить? Відкрий у блюзі «Форму на трьох нотах».',
+        bpm: 52,
+        beats: 4,
+        holdChords: true,
+        chords: ['A', 'D', 'E', 'A'],
+        groove: 'rock',
+        picking: 'fingers',
+        bars: ['A2q A3@3-2q C#4@2-3q E4q', 'D3q A3@3-1q D4q F#4q', 'E2q G#3q B3q E4q', 'A2q A3@3-2q C#4@2-3q E4q'],
+      },
+      {
+        id: 'open-dm', kind: 'guide', title: 'Ре мінор · Dm',
+        text: 'Сумний брат Ре мажору: на першій струні палець сходить на лад нижче.',
+        goal: 'Збери Ре мінор',
+        steps: [{
+          title: 'Ре мінор · Dm', chord: 'Dm', targets: OPEN_CHORDS.Dm.map((place) => place.name),
+          text: 'Середній — другий лад третьої струни, безіменний — третій лад другої, вказівний — перший лад першої. Четверта відкрита.',
+          success: 'Акорд готовий. Порівняй його з Ре мажором: різниця лише в одній ноті, Фа замість Фа♯.',
+        }],
+      },
+      {
+        id: 'minor-circle',
+        kind: 'melody',
+        title: 'Мінорне коло: Am, Dm, E',
+        goal: 'Проведи перебір через три акорди',
+        text: 'Повільний перебір вісімками. Am і E — та сама форма руки, зсунута на одну струну, тож цей перехід найлегший. Dm збери заздалегідь.',
+        tip: 'Перед Dm затримай останню вісімку подумки: пальці встигнуть, якщо почнуть рух раніше.',
+        challenge: 'Заплющ очі й зіграй коло двічі. Рука вже пам’ятає відстані.',
+        bpm: 50,
+        beats: 4,
+        holdChords: true,
+        chords: ['Am', 'Dm', 'E', 'Am'],
+        groove: 'fingerstyle',
+        picking: 'fingers',
+        bars: ['A2e A3@3-3e C4e E4e C4e A3@3-3e C4e E4e', 'D3e A3e D4e F4e D4e A3e D4e F4e', 'E2e G#3e B3e E4e B3e G#3e B3e E4e', 'A2e A3@3-3e C4e E4e C4e A3@3-3e E4q'],
+      },
+    ],
+  },
+  {
+    key: 'hands',
+    title: 'Спритні пальці',
+    lessons: [
+      {
+        id: 'hands-pairs',
+        kind: 'melody',
+        title: 'Пальці парами',
+        goal: 'Навчи пальці рухатися через одного',
+        text: 'Лади йдуть не поспіль: 1, 3, 2, 4. Спершу вказівний і безіменний, потім середній і мізинець. Безіменний звик ходити разом із сусідами, а тут мусить сам.',
+        tip: 'Тримай усі чотири пальці близько до струни. Той, що не грає, просто чекає над своїм ладом.',
+        bpm: 54,
+        beats: 4,
+        bars: ['F2q G2q F#2q G#2q', 'A#2q C3q B2q C#3q', 'D#3q F3q E3q F#3q', 'G#3q A#3q A3q B3@3-4q', 'C4q D4q C#4q D#4q', 'F4q G4q F#4q G#4q'],
+      },
+      {
+        id: 'hands-diagonal',
+        kind: 'melody',
+        title: 'Діагональ',
+        goal: 'Веди пальці навскоси через чотири струни',
+        text: 'Кожен палець на своєму ладу і на своїй струні: вказівний на шостій, середній на п’ятій, безіменний на четвертій, мізинець на третій. Потім діагональ зсувається на струну вниз.',
+        tip: 'Постав усі чотири пальці одразу, як акорд, і лише тоді перебирай струни.',
+        bpm: 50,
+        beats: 4,
+        bars: ['F2q B2q F3q B3@3-4q', 'B3@3-4q F3q B2q F2q', 'A#2q E3q A#3q D#4q', 'D#4q A#3q E3q A#2q', 'D#3q A3q D4q G#4q', 'G#4q D4q A3q D#3q'],
+      },
+      {
+        id: 'hands-triplets',
+        kind: 'rhythm',
+        title: 'Тріолі: три ноти на долю',
+        goal: 'Поділи долю на три рівні частини',
+        text: 'Досі доля ділилася навпіл. Тріоль ділить її на три: у нотах над нею стоїть цифра 3. Скажи вголос «ма-ли-на» на кожен удар метронома, і матимеш рівну тріоль.',
+        tip: 'Спершу просто плескай у долоні разом із прикладом.',
+        bpm: 54,
+        beats: 4,
+        bars: ['xq xq xt xt xt xq', 'xq xt xt xt xq xt xt xt', 'xt xt xt xq xt xt xt xq', 'xq xe xe xq xt xt xt', 'xt xt xt xt xt xt xq xq', 'xw'],
+      },
+    ],
+  },
 ];
 
 export const TRACKS = [
   { id: 'basics', href: '#/', title: 'Основи', chapters: BASIC_CHAPTERS },
+  {
+    id: 'silent',
+    href: '#/silent',
+    title: 'Ноти без гітари',
+    note: 'Гітара й мікрофон не потрібні: відповідай мишкою або цифрами на клавіатурі. Добре для дороги, перерви чи пізнього вечора.',
+    chapters: SILENT_CHAPTERS,
+  },
   {
     id: 'scales',
     href: '#/scales',
@@ -488,6 +615,13 @@ export const TRACKS = [
     chapters: SONG_CHAPTERS,
   },
   {
+    id: 'classic',
+    href: '#/classic',
+    title: 'Класика',
+    note: 'Паганіні, Бах, Бетховен, Вівальді. Теми спрощено до одного голосу й перших п’яти ладів. Почни з «Перших сторінок», а довгі п’єси вчи фразами.',
+    chapters: CLASSIC_CHAPTERS,
+  },
+  {
     id: 'blues',
     href: '#/blues',
     title: 'Блюз',
@@ -501,4 +635,4 @@ export const LESSONS = TRACKS.flatMap((t) => t.lessons);
 export const trackOf = (lesson) => TRACKS.find((t) => t.lessons.includes(lesson));
 export const PASS_PERCENT = 80;
 export const ROUND_LENGTH = 12;
-export const KIND_LABEL = { guide: 'Знайомство', notes: 'Ноти', rhythm: 'Ритм', melody: 'Мелодія', bend: 'Підтяжка', jam: 'Джем' };
+export const KIND_LABEL = { guide: 'Знайомство', notes: 'Ноти', rhythm: 'Ритм', melody: 'Мелодія', bend: 'Підтяжка', jam: 'Джем', quiz: 'Без гітари' };

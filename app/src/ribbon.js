@@ -65,7 +65,9 @@ export function createRibbon({ items, beats, chords = null, swing = false, swing
       item.position && label(x, y + 5.5, String(item.position.fret), 'block-fret'),
     );
     const text = label(x, strokesY - (names && pitched ? 0 : 1) + 12, '', 'mark-text');
-    const up = picking !== 'down' && Math.round(item.beat * grid) % 2 === 1;
+    // У тріолі рука йде вниз, угору, вниз, а наступна доля знову починається вниз.
+    const place = item.value === 't' ? Math.round((item.beat % 1) * 3) : Math.round(item.beat * grid);
+    const up = picking !== 'down' && place % 2 === 1;
     const stroke = picking === 'fingers' && item.position
       ? label(x, strokesY + 9, RIGHT_FINGER[item.position.string - 1], 'stroke-finger')
       : svg('path', { d: strokePath(x, strokesY + 5, up), class: 'stroke' });

@@ -1,6 +1,7 @@
 // Три рівні кожного уроку. Ноти ті самі, але щоразу швидше або точніше. Чистий код.
 
 import { BEND_HOLD, BEND_TOLERANCE } from './blues.js';
+import { answersOnNeck } from './quiz.js';
 
 /** Номер рівня — 1, 2 або 3; 0 означає, що урок ще не пройдено. on — «на якому рівні». */
 export const LEVELS = [
@@ -17,6 +18,7 @@ export const SCALE_SPEED = [1, 1.4, 2];
 const FASTEST = 140;
 
 const NOTE_SECONDS = [null, 6, 3]; // скільки думати над нотою
+const NECK_SECONDS = [null, 8, 5]; // те саме, коли відповідь треба ще й знайти на грифі мишкою
 const STEP_SECONDS = [null, 1.5, 0.8]; // скільки на кожну ноту в знайомстві чи акорді
 const BENDS = [
   { tolerance: BEND_TOLERANCE, hold: BEND_HOLD },
@@ -35,6 +37,7 @@ export function levelAt(lesson, bpm) {
 }
 
 export const noteSeconds = (level) => NOTE_SECONDS[level - 1];
+export const quizSeconds = (lesson, level) => (answersOnNeck(lesson) ? NECK_SECONDS : NOTE_SECONDS)[level - 1];
 export const bendRule = (level) => BENDS[level - 1];
 
 /** За скільки секунд зіграти останній крок знайомства; null — без поспіху. */
@@ -47,6 +50,7 @@ export function guideSeconds(lesson, level) {
 export function levelRule(lesson, level) {
   if (lesson.bpm) return `${tempos(lesson)[level - 1]} BPM`;
   if (lesson.kind === 'notes') return noteSeconds(level) ? `${noteSeconds(level)} с на ноту` : 'Без таймера';
+  if (lesson.kind === 'quiz') return quizSeconds(lesson, level) ? `${quizSeconds(lesson, level)} с на відповідь` : 'Без таймера';
   if (lesson.kind === 'bend') return `±${Math.round(bendRule(level).tolerance * 100)} центів`;
   return guideSeconds(lesson, level) ? `За ${guideSeconds(lesson, level)} с` : 'Без поспіху';
 }

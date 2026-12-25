@@ -1,4 +1,4 @@
-// Авторські вправи. Кожна програма має свій звук прикладу та ритм супроводу.
+// Авторські вправи, крім тем «Щедрика» (Леонтович, народний мотив) і середньовічного Dies irae. Кожна програма має свій звук прикладу та ритм супроводу.
 function style(id, title, note, defaults, chapters) {
   return {
     id, title, note, href: `#/${id}`,
@@ -63,6 +63,54 @@ export const STYLE_TRACKS = [
         },
       ],
     },
+    {
+      key: 'riffs',
+      title: 'Рок-н-рол, балада й соло',
+      lessons: [
+        {
+          id: 'rocknroll', kind: 'melody', title: 'Рок-н-рол на дванадцять тактів', bpm: 84,
+          text: 'Рок-н-рол — це блюзовий квадрат рівними вісімками. Основний тон, квінта, секста, септима й назад. На Ре малюнок той самий, тільки на струну вище.',
+          tip: 'Коли рука втомлюється, послаб великий палець за грифом. Рівність важливіша за гучність.',
+          chords: ['A7', 'A7', 'A7', 'A7', 'D7', 'D7', 'A7', 'A7', 'E7', 'D7', 'A7', 'E7'],
+          bars: ['A2e A2e E3e E3e F#3e F#3e G3e F#3e', 'A2e A2e E3e E3e F#3e F#3e G3e F#3e', 'A2e A2e E3e E3e F#3e F#3e G3e F#3e', 'A2e A2e E3e E3e F#3e F#3e E3q', 'D3e D3e A3e A3e B3@3-4e B3@3-4e A3e A3e', 'D3e D3e A3e A3e B3@3-4e B3@3-4e A3e A3e', 'A2e A2e E3e E3e F#3e F#3e G3e F#3e', 'A2e A2e E3e E3e F#3e F#3e E3q', 'E2e E2e B2e B2e C#3e C#3e B2e B2e', 'D3e D3e A3e A3e B3@3-4e B3@3-4e A3e A3e', 'A2e A2e E3e E3e F#3e F#3e E3e E3e', 'E2e E2e B2e B2e E2h'],
+        },
+        {
+          id: 'minor-riff', kind: 'melody', title: 'Риф у Ля мінорі', bpm: 80,
+          text: 'Відкрита Ля повторюється, а над нею рухається коротка мелодія: До, Ре, До. У другому такті вона дістається до Мі. Два такти й увесь риф.',
+          chords: ['A5', 'A5', 'A5', 'A5', 'G5', 'A5'],
+          bars: ['A2e A2e C3e A2e D3e C3e A2q', 'A2e A2e C3e A2e E3e D3e C3q', 'A2e A2e C3e A2e D3e C3e A2q', 'A2e A2e C3e A2e E3e D3e C3q', 'G2e G2e B2e G2e D3e B2e G2q', 'A2e G2e A2e C3e A2h'],
+        },
+        {
+          id: 'heavy-pause', kind: 'melody', title: 'Риф із тишею', bpm: 76,
+          text: 'Важкий риф тримається не на нотах, а на дірках між ними. Після першого удару ціла доля тиші, і кожен чекає, що буде далі.',
+          tip: 'Приглуши шосту струну одразу, щойно почалася пауза.',
+          chords: ['E5', 'E5', 'E5', 'A5', 'E5', 'E5'],
+          bars: ['E2e rq E2e D3q B2q', 'E2e rq E2e D3e B2e A2q', 'E2e rq E2e D3q B2q', 'A2e G2e A2e B2e E2h', 'E2e rq E2e D3e B2e A2q', 'G2q F#2q E2h'],
+        },
+        {
+          id: 'ballad', kind: 'melody', title: 'Рок-балада перебором', bpm: 56, holdChords: true, picking: 'fingers',
+          text: 'Чотири акорди, кожен розкладено по струнах: від баса до тонкої й назад. Акорд тримай увесь такт, нехай ноти зливаються.',
+          tip: 'Постав усі пальці акорду одразу, ще до першої ноти такту.',
+          chords: ['Em', 'C', 'G', 'D', 'Em', 'C', 'D', 'Em'],
+          bars: ['E2e B2e E3@4-3e G3e B3e G3e E3@4-3e B2e', 'C3e E3e G3e C4e E4e C4e G3e E3e', 'G2@6-2e D3e G3e B3e G4e B3e G3e D3e', 'D3e A3@3-1e D4e F#4e D4e A3@3-1e D3q', 'E2e B2e E3@4-3e G3e B3e G3e E3@4-3e B2e', 'C3e E3e G3e C4e E4e C4e G3e E3e', 'D3e A3@3-1e D4e F#4e D4e A3@3-1e D3q', 'E2e B2e E3@4-3e G3e E4h'],
+        },
+        {
+          id: 'solo', kind: 'melody', title: 'Перше рок-соло', bpm: 80, position: 5,
+          text: 'Та сама позиція на п’ятому ладу, що й у блюзі, але рівними вісімками. Соло піднімається, стоїть на верхній ноті й спускається додому.',
+          tip: 'Вказівний стоїть на п’ятому ладу, безіменний на сьомому, мізинець на восьмому. Кисть не рухається.',
+          chords: ['A5', 'A5', 'F5', 'G5', 'A5', 'A5', 'F5', 'A5'],
+          bars: ['A3e C4e D4q D4e C4e A3q', 'C4e D4e E4q G4e E4e D4q', 'E4e G4e A4q A4e G4e E4q', 'D4e E4e D4e C4e A3h', 'A4e C5e A4e G4e E4q D4q', 'E4e D4e C4e A3e G3q A3q', 'C4e D4e E4e G4e A4q C5q', 'A4h A4q rq'],
+        },
+        {
+          id: 'shchedryk', kind: 'melody', title: 'Щедрик як рок-риф', bpm: 92, beats: 3,
+          text: 'Чотири ноти Леонтовича на шостій струні стають справжнім рифом. Розмір три чверті, а барабани б’ють по-рокових. Далі мелодія переходить на п’яту струну й повертається.',
+          tip: 'Соль — мізинцем або безіменним на третьому ладу, Фа♯ — середнім на другому. Не піднімай пальці високо.',
+          chords: ['E5', 'E5', 'E5', 'E5', 'G5', 'G5', 'G5', 'G5', 'C5', 'G5', 'A5', 'E5', 'E5', 'E5', 'E5', 'E5'],
+          phrases: [4, 4, 4, 4],
+          bars: ['G2q F#2e G2e E2q', 'G2q F#2e G2e E2q', 'G2q F#2e G2e E2q', 'G2q F#2e G2e E2q', 'B2q A2e B2e G2q', 'B2q A2e B2e G2q', 'B2q A2e B2e G2q', 'B2q A2e B2e G2q', 'E3q E3e E3e D3e C3e', 'B2q B2e B2e A2e G2e', 'A2q A2e A2e B2e A2e', 'E2q E2e E2e E2q', 'G2q F#2e G2e E2q', 'G2q F#2e G2e E2q', 'G2q F#2e G2e E2q', 'E2h.'],
+        },
+      ],
+    },
   ]),
   style('metal', 'Метал', 'Спершу зіграй «Рівні рок-вісімки». Для швидких рифів починай із повільного темпу.', { voice: 'metal' }, [
     {
@@ -114,6 +162,16 @@ export const STYLE_TRACKS = [
           text: 'Галоп на шостій струні, а відповідь на п’ятій. Перехід на сусідній лад і є той похмурий звук, на якому тримається метал.',
           chords: ['E5', 'F5', 'G5', 'E5'],
           bars: ['E2e E2s E2s F2e E2e B2q A#2q', 'F2e F2s F2s G2e F2e C3q B2q', 'G2e G2s G2s F2e E2e A#2q B2q', 'E2e E2s E2s F2q E2h'],
+        },
+        {
+          id: 'dies-irae',
+          kind: 'melody',
+          title: 'Dies irae галопом',
+          bpm: 66,
+          text: 'Середньовічний хорал про Судний день цитують композитори вже кілька століть, а метал — і поготів. Спершу зіграй його рівними нотами, а далі та сама мелодія піде галопом.',
+          tip: 'До — на третьому ладу п’ятої струни, Сі — на другому. Перші чотири ноти варто вивчити напам’ять.',
+          chords: ['A5', 'A5', 'A5', 'A5', 'A5', 'A5'],
+          bars: ['C3q B2q C3q A2q', 'B2q G2q A2h', 'C3q C3e D3e C3q B2e A2e', 'G2e B2e C3e B2e A2h', 'C3e C3s C3s B2e B2s B2s C3e C3s C3s A2e A2s A2s', 'B2e B2s B2s G2e G2s G2s A2h'],
         },
       ],
     },

@@ -1,6 +1,7 @@
 // Малюнки: пояснення для новачків і обкладинки уроків, які малюються з самих нот.
 
 import { parseBars, swingBeat } from './score.js';
+import { engrave, staffLines } from './notation.js';
 import { strokePath } from './ribbon.js';
 import { label, line, svg } from './svg.js';
 import { OPEN_CHORDS, placeNote, solfege, STRINGS } from './theory.js';
@@ -211,6 +212,18 @@ export function chordArt(name, active) {
   );
 }
 
+/** Обкладинка запитань: ноти на стані, літери або рух звуку. */
+function quizArt(lesson) {
+  if (lesson.gaps) return [[36, 74], [94, 74 - lesson.gaps.at(-1) * 3.5], [152, 74]].map(([x, y], i) => pill(x, y, 50, 18, `fill-f${i + 1}`));
+  const names = lesson.pool?.slice(0, 5) ?? null;
+  if (!names && !lesson.values) return ['C', 'D', 'E', 'F', 'G', 'A', 'B'].map((l, i) => label(24 + i * 32, 100 - i * 11, lesson.ask.includes('letter') ? l : solfege(`${l}4`), 'cover-name'));
+  const items = names ? names.map((name) => ({ name, value: 'q' })) : ['w', 'h', 'q', 'e'].map((value) => ({ name: 'B3', value }));
+  const low = names && Math.min(...names.map((n) => placeNote(n).midi)) < 50;
+  const group = svg('g', { transform: low ? 'translate(0 -6) scale(.8)' : null, class: 'cover-staff' }, staffLines(0, 320, 36));
+  engrave(group, items.map((item, index) => ({ index, bar: index, beat: 0, kind: 'note', ...item })), { xOf: (i) => (low ? 40 : 30) + i.index * ((low ? 250 : 190) / items.length + 8), topOf: () => 36 });
+  return group;
+}
+
 /** Обкладинка уроку: справжні ноти, місця або ритм цього уроку в кольорах пальців. */
 export function lessonArt(lesson) {
   const W = 240;
@@ -225,7 +238,9 @@ export function lessonArt(lesson) {
     return frame([1, 2, 3, 4].map((n) => pill(46 + (n - 1) * 40, [34, 20, 26, 42][n - 1], 28, 140, `fill-f${n}`)));
   }
 
-  if (lesson.kind === 'notes' || lesson.steps?.[0].chord) {
+  if (lesson.kind === 'quiz' && !lesson.ask.includes('where')) return frame(quizArt(lesson));
+
+  if (lesson.pool || lesson.steps?.[0].chord) {
     const places = OPEN_CHORDS[lesson.steps?.[0].chord] ?? lesson.pool.map((n) => placeNote(n, lesson.position));
     const lo = (lesson.position ?? 1) - 1;
     const x = (f) => (f === 0 ? 18 : 34 + (f - lo - 0.4) * 50);

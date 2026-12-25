@@ -13,7 +13,10 @@ import { describePosition, FINGERS, fullName, solfege } from '../theory.js';
 import { h, icon, iconPath, plural } from '../ui.js';
 
 /** Під час гри лишаються тільки ноти, вирок і гриф. */
-export const setStage = (on) => document.body.classList.toggle('stage', on);
+export function setStage(on) {
+  document.body.classList.toggle('stage', on);
+  if (on) badgeNotice.hide();
+}
 
 // ---- Рівні ----
 
@@ -91,6 +94,46 @@ export function rewards({ tasks, badges, allTasks }) {
     h('a', { class: 'reward-more', href: '#/badges' }, more > 0 ? `Ще ${plural(more, 'бейдж', 'бейджі', 'бейджів')}` : 'Усі бейджі')),
   );
 }
+
+const NOTICE_MS = 9000;
+const NOTICE_BADGES = 3;
+
+/** Сповіщення про отримані бейджі поверх будь-якого екрана. Зникає саме, а коли знову починають грати — одразу. */
+export const badgeNotice = (() => {
+  // Порожня рамка стоїть на сторінці завжди: інакше програма читання з екрана не озвучить появу.
+  const element = h('div', { class: 'badge-notice', role: 'status', onpointerenter: stay, onpointerleave: leave, onfocusin: stay, onfocusout: leave });
+  let timer = null;
+
+  function stay() {
+    clearTimeout(timer);
+  }
+  function leave() {
+    stay();
+    timer = setTimeout(hide, NOTICE_MS);
+  }
+  function hide() {
+    stay();
+    element.replaceChildren();
+  }
+
+  function show(badges) {
+    // Найцінніше ліворуч: спершу вперше отримані, далі вищий ступінь.
+    const sorted = badges.map(({ id, count }) => ({ ...badgeOf(id), count })).sort((a, b) => (b.count === 1) - (a.count === 1) || b.tier - a.tier);
+    const more = sorted.length - NOTICE_BADGES;
+    const title = badges.length > 1 ? `Отримано ${plural(badges.length, 'бейдж', 'бейджі', 'бейджів')}!` : badges[0].count > 1 ? 'Бейдж отримано знову!' : 'Новий бейдж!';
+    element.replaceChildren(h('div', { class: 'badge-notice-card' },
+      h('h2', {}, title),
+      h('button', { type: 'button', class: 'round quiet', 'aria-label': 'Закрити сповіщення', onclick: hide }, icon('close')),
+      h('ul', {}, sorted.slice(0, NOTICE_BADGES).map(({ family, tier, count }) => h('li', {}, medal(family, tier),
+        h('strong', {}, family.title),
+        h('span', {}, `${levelInfo(tier).name}${count > 1 ? ` · уже ${plural(count, 'раз', 'рази', 'разів')}` : ''}`),
+        h('p', {}, `Умова: ${family.how[tier - 1][0].toLowerCase()}${family.how[tier - 1].slice(1)}`),
+      )), more > 0 && h('li', { class: 'more' }, `і ще ${more}`)),
+    ));
+    leave();
+  }
+  return { element, show, hide };
+})();
 
 export function lessonHeader(lesson, store, { level = 1, levels = null, facts = [], actions = [], extra = null } = {}) {
   const track = trackOf(lesson);

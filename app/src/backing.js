@@ -27,6 +27,12 @@ const GROOVES = {
     kicks: [0], snares: [], chordHits: [1, 2], chordLength: 0.5,
     bass: [[0, 0, 0.85], [2, 2, 0.75]],
   },
+  // Повільний блюз: тарілка ділить кожну долю на три, малий барабан на «два» і «чотири».
+  slow: {
+    kicks: [0, 2, 2 + 2 / 3], snares: [1, 3], chordHits: [1, 3], chordLength: 0.8,
+    hats: Array.from({ length: 12 }, (_, i) => i / 3),
+    bass: [[0, 0, 0.9], [1, 0, 0.6], [1 + 2 / 3, 1, 0.3], [2, 2, 0.9], [3, 1, 0.6], [3 + 2 / 3, 0, 0.3]],
+  },
   jazz: {
     kicks: [0, 2], snares: [1, 3], chordHits: [1, 2.5], chordLength: 0.35,
     bass: [[0, 0, 0.9], [1, 1, 0.9], [2, 2, 0.86], [3, 3, 0.86]],
@@ -84,10 +90,10 @@ export async function renderBacking({ chords, beats, bpm, swing, sampleRate, gro
     const at = (part) => swingBeat(bar * beats + part, swing) * beat;
     const pattern = GROOVES[groove];
     if (pattern) {
-      const soft = groove === 'fingerstyle' || groove === 'jazz';
+      const soft = groove === 'fingerstyle' || groove === 'jazz' || groove === 'slow';
       for (const part of pattern.kicks) if (part < beats) kick(at(part), soft ? 0.32 : 0.66);
       for (const part of pattern.snares) if (part < beats) noise(at(part), 0.11, soft ? 0.14 : 0.28, 'bandpass', 1800);
-      for (let part = 0; part < beats; part += 0.5) noise(at(part), 0.038, soft ? 0.055 : 0.095, 'highpass', 6700);
+      for (const part of pattern.hats ?? Array.from({ length: beats * 2 }, (_, i) => i / 2)) if (part < beats) noise(at(part), 0.038, soft ? 0.055 : 0.095, 'highpass', 6700);
       for (const [part, degree, hold] of pattern.bass) {
         if (part >= beats) continue;
         const midi = low + ((tones[degree] - root + 12) % 12);

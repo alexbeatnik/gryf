@@ -10,7 +10,7 @@ import { createHud, lessonHeader, levelPicker, openLevel, resultPanel, setStage,
 
 const ENOUGH_NOTES = 12; // на один квадрат
 
-export function jamScreen({ engine, fretboard, store }, lesson, asked) {
+export function jamScreen({ engine, fretboard, store, warmUp }, lesson, asked) {
   const key = pitchClass(parseNote(`${lesson.jam.key}4`).midi);
   const { chords, beats } = lesson;
   const trouble = soundTrouble(engine);
@@ -64,6 +64,7 @@ export function jamScreen({ engine, fretboard, store }, lesson, asked) {
   async function start() {
     if (run) return;
     if (engine.state !== 'on' && !(await engine.enable())) return;
+    if (gone || !(await warmUp(lesson))) return;
     await engine.prepare();
     if (gone || run || preparing) return;
     preparing = true;
@@ -72,7 +73,7 @@ export function jamScreen({ engine, fretboard, store }, lesson, asked) {
     article.replaceChildren(hud.element, h('div', { class: 'canvas padded' }, form), h('div', { class: 'transport' }, h('button', { type: 'button', class: 'primary big', onclick: stop }, icon('stop'), 'Зупинити')));
     hud.progress(0);
     say('Гурт налаштовується…');
-    const backing = await renderBacking({ chords, beats, bpm, swing: lesson.swing, sampleRate: engine.ctx.sampleRate });
+    const backing = await renderBacking({ chords, beats, bpm, swing: lesson.swing, groove: lesson.groove, sampleRate: engine.ctx.sampleRate });
     if (gone || !preparing) return;
     preparing = false;
     const beat = 60 / bpm;

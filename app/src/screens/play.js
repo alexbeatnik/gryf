@@ -10,15 +10,15 @@ import { createRibbon } from '../ribbon.js';
 import { Judge, learningSteps, parseBars, PITCH_TOLERANCE, splitPhrases, swingBeat } from '../score.js';
 import { describePlace, fullName, letterName, midiToName, OPEN_CHORDS, parseNote, solfege } from '../theory.js';
 import { h, icon, plural, segmented, toggle } from '../ui.js';
-import { createHud, lessonHeader, levelPicker, noteCard, notePreview, notesGate, openLevel, practiceFeedback, resultPanel, rewards, setStage, soundTrouble, taskBanner } from './shared.js';
+import { badgeNotice, createHud, lessonHeader, levelPicker, noteCard, notePreview, notesGate, openLevel, practiceFeedback, resultPanel, rewards, setStage, soundTrouble, taskBanner } from './shared.js';
 
 const ms = (s) => Math.round(Math.abs(s) * 1000);
 const RHYTHM_SAMPLE = parseNote('A3').midi;
-const VALUE_NAMES = { w: 'Ціла', h: 'Половинна', q: 'Чверть', e: 'Вісімка', s: 'Шістнадцята' };
-const VALUE_BEATS = { w: '4 долі', h: '2 долі', q: '1 доля', e: 'пів долі', s: 'чверть долі' };
+const VALUE_NAMES = { w: 'Ціла', h: 'Половинна', q: 'Чверть', e: 'Вісімка', s: 'Шістнадцята', t: 'Тріоль' };
+const VALUE_BEATS = { w: '4 долі', h: '2 долі', q: '1 доля', e: 'пів долі', s: 'чверть долі', t: 'три ноти на долю' };
 const DOTTED_BEATS = { w: '6 долей', h: '3 долі', q: 'півтори долі', e: '¾ долі', s: '⅜ долі' };
 
-export function playScreen({ engine, fretboard, store }, lesson, asked) {
+export function playScreen({ engine, fretboard, store, warmUp }, lesson, asked) {
   const items = parseBars(lesson.bars, lesson.beats, lesson.position);
   const notes = items.filter((i) => i.kind !== 'rest');
   const sounds = notes.map((n) => swingBeat(n.start, lesson.swing)); // коли кожна нота звучить, у долях
@@ -187,7 +187,7 @@ export function playScreen({ engine, fretboard, store }, lesson, asked) {
       const primary = mode === suggestedMode;
       const description = `practice-${mode}`;
       return h('li', { class: `practice-mode${primary ? ' suggested' : ''}` },
-        enter(text, mode, { primary, symbol, description }), h('p', { id: description }, desc),
+        enter(text, mode, { symbol, description }), h('p', { id: description }, desc),
       );
     };
     article.replaceChildren(
@@ -198,9 +198,9 @@ export function playScreen({ engine, fretboard, store }, lesson, asked) {
         facts: [plural(lesson.bars.length, 'такт', 'такти', 'тактів')],
         actions: [
           tempo,
-          !melody && enter('Почати', 'tempo', { primary: true }),
+          enter('Почати', melody ? suggestedMode : 'tempo', { primary: true }),
           enter('Послухати', 'demo', { symbol: 'listen' }),
-          lesson.groove && bandToggle && enter('Послухати з гуртом', 'band-demo', { symbol: 'listen' }),
+          bandToggle && enter('Послухати з гуртом', 'band-demo', { symbol: 'listen' }),
         ],
       }),
       trouble.element,
@@ -233,7 +233,7 @@ export function playScreen({ engine, fretboard, store }, lesson, asked) {
 
   async function openStage(how, launch = start) {
     const listening = how === 'demo' || how === 'band-demo';
-    if (listening && lesson.groove && bandToggle) {
+    if (listening && bandToggle) {
       band = how === 'band-demo';
       bandToggle.querySelector('input').checked = band;
     }
@@ -241,6 +241,7 @@ export function playScreen({ engine, fretboard, store }, lesson, asked) {
       mode = how;
       modes?.querySelectorAll('input').forEach((i) => (i.checked = i.value === how));
       if (engine.state !== 'on' && !(await engine.enable())) return;
+      if (gone || !(await warmUp(lesson))) return;
     }
     if (gone) return;
     engine.silence();
@@ -315,6 +316,7 @@ export function playScreen({ engine, fretboard, store }, lesson, asked) {
   }
 
   function begin(next) {
+    badgeNotice.hide();
     overlay.hidden = true;
     marks.clear();
     if (sheetShown !== store.settings.sheet) draw(); // після розбору помилок на аркуші

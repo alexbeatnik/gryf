@@ -1,0 +1,57 @@
+@title: розминка перед уроком
+@context: Доки людина не знає про чотири пальці, розминку не пропонують. Після уроку про ліву руку вона з'являється перед вправою, і її можна пропустити або вимкнути.
+@tags: smoke
+@import: * from '../lib/env.hunt'
+
+STEP 1: Новачкові розминки ще не пропонують
+    NAVIGATE to {app}/#/
+    USE Тестова гітара.Fresh
+    NAVIGATE to {app}/#/lesson/first-riff
+    CLICK the 'Вчити у своєму темпі' button
+    WAIT FOR 'Зупинити' to be visible
+    VERIFY that 'Почати розминку' is NOT present
+
+STEP 2: Урок про чотири пальці
+    NAVIGATE to {app}/#/lesson/zero-left
+    CLICK the 'Далі' button
+    CLICK the 'Далі' button
+    WAIT FOR '0 з 4 зіграно' to be visible
+    FILL 'Нота' field with 'F4'
+    CLICK the 'Зіграти' button
+    WAIT FOR '1 з 4 зіграно' to be visible
+    FILL 'Нота' field with 'F#4'
+    CLICK the 'Зіграти' button
+    WAIT FOR '2 з 4 зіграно' to be visible
+    FILL 'Нота' field with 'G4'
+    CLICK the 'Зіграти' button
+    WAIT FOR '3 з 4 зіграно' to be visible
+    FILL 'Нота' field with 'G#4'
+    CLICK the 'Зіграти' button
+    WAIT FOR 'Чудово, все почуто' to be visible
+
+STEP 3: Тепер розминка перед уроком, і її можна пропустити
+    NAVIGATE to {app}/#/lesson/three-notes
+    CLICK the 'Вчити у своєму темпі' button
+    WAIT FOR 'Перед уроком «Мелодія з трьох нот»' to be visible
+    VERIFY that 'Почати розминку' is present
+    CLICK the 'Одразу до уроку' button
+    WAIT FOR 'Такт 1' to be visible
+    VERIFY that 'Почати розминку' is NOT present
+
+STEP 4: Метроном, стрічка й зупинка
+    NAVIGATE to {app}/#/
+    CLICK the 'Розминка 1–2–3–4' link
+    CLICK the 'Почати розминку' button
+    WAIT FOR 'Вихід: звучить' to be visible
+    VERIFY that 'Такт 1' is present
+    CLICK the 'Зупинити' button
+    VERIFY that 'Тисни легко' is present
+
+STEP 5: Не пропонувати
+    CLICK the 'Не пропонувати' radio
+    NAVIGATE to {app}/#/lesson/ode
+    CLICK the 'Вчити у своєму темпі' button
+    WAIT FOR 'Зупинити' to be visible
+    VERIFY that 'Почати розминку' is NOT present
+
+DONE.

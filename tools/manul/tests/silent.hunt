@@ -1,0 +1,38 @@
+@title: ноти без гітари
+@context: Запитання про ноти без увімкненої гітари: відповідь варіантом, підказка, відповідь на слух.
+@tags: smoke
+@import: * from '../lib/env.hunt'
+
+STEP 1: Програма й перший урок
+    NAVIGATE to {app}/#/
+    USE Тестова гітара.Fresh
+    CLICK the 'Ноти без гітари' link
+    WAIT FOR 'Пройдено 0 з 16' to be visible
+    NAVIGATE to {app}/#/lesson/silent-order
+    VERIFY that 'Думай скільки треба, таймера немає' is present
+    VERIFY that '12 запитань' is present
+    CLICK the 'Почати' button
+    WAIT FOR '1 з 12' to be visible
+    VERIFY that 'Яка нота йде після' is present
+
+STEP 2: Підказка пояснює правило
+    CLICK the 'Показати відповідь' button
+    WAIT FOR 'Порядок завжди той самий' to be visible
+
+STEP 3: На слух: одна з трьох відповідей правильна
+    NAVIGATE to {app}/#/lesson/silent-ear
+    CLICK the 'Почати' button
+    WAIT FOR 'Вихід: звучить' to be visible
+    VERIFY that 'Друга нота вища чи нижча за першу?' is present
+    CLICK the 'Показати відповідь' button
+    WAIT FOR 'Послухай ще раз і вибери правильну відповідь' to be visible
+
+STEP 4: Нота зі стану на гриф
+    NAVIGATE to {app}/#/lesson/silent-staff-neck
+    CLICK the 'Почати' button
+    WAIT FOR 'Натисни місце на грифі внизу' to be visible
+    VERIFY that 'Де ця нота на грифі?' is present
+    CLICK the 'Вийти з вправи' button
+    VERIFY that 'Що запам’ятати' is present
+
+DONE.

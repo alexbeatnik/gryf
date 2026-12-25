@@ -6,11 +6,11 @@ import { h, icon, plural } from '../ui.js';
 import { createTrainer } from './notes.js';
 import { noteCard, notePreview, practiceFeedback, soundTrouble } from './shared.js';
 
-export function notebookScreen({ engine, fretboard, store }) {
+export function notebookScreen({ engine, fretboard, store, warmUp }) {
   const trouble = soundTrouble(engine);
   const article = h('article', { class: 'lesson notebook' });
   const listen = notePreview(engine, store, {});
-  const trainer = createTrainer({ engine, fretboard, store, article, onExit: () => show() });
+  const trainer = createTrainer({ engine, fretboard, store, warmUp, article, onExit: () => show() });
   const all = NOTE_PATH.map(placeOf);
   const known = (key) => isKnown(store.noteStats[key]);
   const task = () => store.tasks().find((t) => t.kind === 'notes');

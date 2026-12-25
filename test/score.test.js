@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { estimateLatency, Judge, learningSteps, parseBars, pickNote, splitPhrases } from '../app/src/score.js';
+import { estimateLatency, Judge, learningSteps, parseBars, pickNote, splitPhrases, swingBeat } from '../app/src/score.js';
 import { LESSONS } from '../app/src/lessons.js';
 import { homePosition, parseNote, positionsOf, solfege } from '../app/src/theory.js';
 
@@ -120,4 +120,20 @@ test('вивчення фразами: послухати, з підказкою
     'listen:9-14', 'hints:9-14', 'memory:9-14', 'memory:5-14',
     'memory:0-14',
   ]);
+});
+test('тріолі: три ноти рівно на долю, такт сходиться, шафл їх не зсуває', () => {
+  const bar = parseBars(['E4t F4t G4t E4t F4t G4t E4q rt F4t G4t'], 4);
+  assert.equal(bar.length, 10);
+  assert.deepEqual([0, 3, 6, 7].map((i) => bar[i].start), [0, 1, 2, 3]);
+  assert.ok(Math.abs(bar[1].start - 1 / 3) < 0.02 && Math.abs(bar[2].start - 2 / 3) < 0.02);
+  for (const beat of [1 / 3, 2 / 3, 5 + 1 / 3]) assert.equal(swingBeat(beat, true), beat);
+  assert.ok(Math.abs(swingBeat(0.5, true) - 2 / 3) < 1e-9, 'звичайна вісімка в шафлі пізніше');
+  assert.throws(() => parseBars(['E4t F4t E4q E4q E4q'], 4), /долей замість 4/);
+});
+test('тріолі в уроках стоять трійками від початку долі', () => {
+  for (const l of LESSONS.filter((x) => x.bars)) {
+    const triplets = parseBars(l.bars, l.beats, l.position).filter((i) => i.value === 't');
+    assert.equal(triplets.length % 3, 0, l.id);
+    triplets.forEach((n, i) => i % 3 === 0 && assert.ok(Math.abs(n.start - Math.round(n.start)) < 1e-9, `${l.id}: такт ${n.bar + 1}`));
+  }
 });

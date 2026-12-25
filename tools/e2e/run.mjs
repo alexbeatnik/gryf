@@ -5,7 +5,9 @@ import { LESSONS, TRACKS } from '../../app/src/lessons.js';
 import { lessonNotes, NOTE_PATH } from '../../app/src/note-knowledge.js';
 import { applyEvent, emptyProgress, recordNote } from '../../app/src/progress.js';
 import { parseBars, swingBeat } from '../../app/src/score.js';
-import { parseNote } from '../../app/src/theory.js';
+import { isRight, makeQuestion, questionKeys } from '../../app/src/quiz.js';
+import { describePosition, parseNote } from '../../app/src/theory.js';
+import { WARMUP } from '../../app/src/warmup.js';
 import { launch, sleep } from './app.mjs';
 
 const flag = process.argv.indexOf('--shots');
@@ -43,9 +45,9 @@ async function perform(page, l, bpm, latencyFix = 0, change = () => ({})) {
   return (l.bars.length * l.beats + l.beats) * beat * 1000;
 }
 
-/** Прогрес, ніби людина займалася вчора: пройдені уроки { id: рівень } і вивчені ноти. */
-async function seed(page, { lessons = {}, notes = [] }) {
-  const data = emptyProgress();
+/** Прогрес, ніби людина займалася вчора: пройдені уроки { id: рівень } і вивчені ноти. Розминка заважала б решті сценаріїв. */
+async function seed(page, { lessons = {}, notes = [], warmup = 'off' }) {
+  const data = { ...emptyProgress(), settings: { warmup } };
   const now = new Date(Date.now() - 86400000);
   for (const [id, level] of Object.entries(lessons)) applyEvent(data, { lesson: id, mode: 'scored', percent: 91, bpm: lesson(id).bpm ?? null, tried: level, level }, { now, goal: 3 });
   for (const key of notes) for (const clean of [true, true]) recordNote(data, key, clean, now);
@@ -67,6 +69,41 @@ async function readNotes(page) {
     await page.until(`document.querySelector('.big-note')?.dataset.status !== 'ok'`);
   }
   throw new Error(`Тренажер не закінчується: ${asked}`);
+}
+
+const NOTICE = '.badge-notice-card';
+
+/** Перебирає Мі мінор у знайомстві й чекає на сповіщення про бейдж. */
+async function playChord(page) {
+  await page.until(`document.querySelector('.input').dataset.state === 'on' && document.querySelector('.targets .now')`);
+  for (const [i, name] of ['E2', 'B2', 'E3', 'G3', 'B3', 'E4'].entries()) {
+    await page.run(`void __play(${midi(name)}, undefined, 0.3)`);
+    await page.until(`document.querySelectorAll('.targets .done').length === ${i + 1}`);
+  }
+  await page.until(`document.querySelector('${NOTICE}')`);
+  await sleep(350); // анімація появи
+}
+
+/** Сповіщення лежить на грифі й не заходить на підсумок із кнопками — у звичайному вікні й у найменшому. */
+async function noticeClear(page, shot = null) {
+  const places = `(() => {
+    const n = document.querySelector('${NOTICE}').getBoundingClientRect();
+    const neck = document.querySelector('#neck').getBoundingClientRect();
+    const covers = [...document.querySelectorAll('.result, .guide, .page-head')].some((el) => n.top < neck.top && el.getBoundingClientRect().bottom > n.top);
+    return { covers, inside: n.left >= 0 && n.right <= innerWidth && n.bottom <= innerHeight };
+  })()`;
+  assert.deepEqual(await page.run(places), { covers: false, inside: true });
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 880, height: 632, deviceScaleFactor: 1, mobile: false });
+  await sleep(100);
+  if (shot) await page.shot(shot);
+  assert.deepEqual(await page.run(places), { covers: false, inside: true }, 'у малому вікні');
+  await page.send('Emulation.clearDeviceMetricsOverride');
+}
+
+function library(page) {
+  const visible = () => page.run(`[...document.querySelectorAll('.chapter:not([hidden]) li:not([hidden]) .card strong')].map((card) => card.textContent)`);
+  const search = (value) => page.run(`(() => { const input = document.querySelector('#lesson-search'); input.value = ${JSON.stringify(value)}; input.dispatchEvent(new Event('input')); })()`);
+  return { visible, search };
 }
 
 const scenarios = {
@@ -92,7 +129,7 @@ const scenarios = {
   },
 
   async 'картки, гриф і уроки радять ті самі пальці'(page) {
-    for (const l of LESSONS.filter((x) => x.kind === 'melody' || x.kind === 'notes')) {
+    for (const l of LESSONS.filter((x) => x.kind === 'melody' || x.kind === 'notes' || (x.kind === 'quiz' && x.pool))) {
       await page.open(`#/lesson/${l.id}`);
       const fingers = (q) => page.run(`[...document.querySelectorAll('${q}')].map((e) => /\\bf(?:ill-f)?([0-4])\\b/.exec(e.getAttribute('class'))?.[1] ?? '0').sort().join('')`);
       assert.equal(await fingers('.note-card .finger-tag'), await fingers('.fretboard .spot.pattern'), `картки й гриф радять різні пальці: ${l.id}`);
@@ -102,8 +139,7 @@ const scenarios = {
   },
 
   async 'пошук уроків і фільтр прогресу'(page) {
-    const visible = () => page.run(`[...document.querySelectorAll('.chapter:not([hidden]) li:not([hidden]) .card strong')].map((card) => card.textContent)`);
-    const search = (value) => page.run(`(() => { const input = document.querySelector('#lesson-search'); input.value = ${JSON.stringify(value)}; input.dispatchEvent(new Event('input')); })()`);
+    const { visible, search } = library(page);
     await page.press('Пройдені');
     assert.deepEqual(await visible(), []);
     assert.equal(await page.run('document.querySelector(".library-empty").hidden'), false);
@@ -143,6 +179,40 @@ const scenarios = {
     assert.deepEqual(await visible(), ['Щедрик: головний мотив']);
     await page.open('#/blues');
     assert.equal((await visible()).length, TRACKS.find((t) => t.id === 'blues').lessons.length);
+  },
+
+  async 'добір мелодій за розділом, довжиною й іншою назвою'(page) {
+    await page.open('#/songs');
+    const { visible, search } = library(page);
+    await page.run(`(() => { const select = document.querySelector('.song-tools select'); select.value = 'Українські пісні'; select.dispatchEvent(new Event('change')); })()`);
+    assert.equal((await visible()).length, 5);
+    await page.run(`document.querySelector('.library').scrollIntoView()`);
+    await page.shot('songs');
+    await page.press('До 8 тактів включно');
+    assert.deepEqual(await visible(), ['Ой на горі та й женці жнуть', 'Засвистали козаченьки', 'Ой Морозе, Морозенку']);
+    await search('ГЕЙ на горі');
+    assert.deepEqual(await visible(), ['Ой на горі та й женці жнуть']);
+    const meta = '.chapter:not([hidden]) li:not([hidden]) .card-meta';
+    assert.equal(await page.text(meta), '8 тактів · 80 BPM');
+    await page.press('Середній');
+    assert.equal(await page.text(meta), '8 тактів · 96 BPM');
+    await page.press('Базовий');
+    await page.run(`document.querySelector('.chapter:not([hidden]) li:not([hidden]) a').click()`);
+    await page.until(`document.querySelector('.lesson-head h1')?.textContent.includes('женці')`);
+    await page.open('#/songs');
+    assert.deepEqual(await visible(), ['Ой на горі та й женці жнуть']);
+    await search('місячна');
+    assert.deepEqual(await visible(), []);
+    await page.press('Скинути фільтри');
+    assert.equal((await visible()).length, TRACKS.find((t) => t.id === 'songs').lessons.length);
+    await search('Fur Elise');
+    assert.deepEqual(await visible(), ['До Елізи']);
+    await search('Frere Jacques');
+    assert.deepEqual(await visible(), ['Frère Jacques']);
+    await page.press('Скинути');
+    assert.equal(await page.run(`document.querySelector('#lesson-search').value`), '');
+    await page.open('#/');
+    assert.equal(await page.run(`document.querySelector('.song-tools') === null`), true);
   },
 
   async 'збереження кроку й прослуховування ноти без мікрофона'(page) {
@@ -250,7 +320,7 @@ const scenarios = {
 
   async 'малий екран'(page) {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 880, height: 632, deviceScaleFactor: 1, mobile: false });
-    for (const hash of [...TRACKS.map((t) => t.href), '#/tuner', '#/sound', '#/notes', '#/badges', '#/lesson/ode/notes', ...LESSONS.map((l) => `#/lesson/${l.id}`)]) {
+    for (const hash of [...TRACKS.map((t) => t.href), '#/tuner', '#/sound', '#/notes', '#/badges', '#/warmup', '#/lesson/ode/notes', ...LESSONS.map((l) => `#/lesson/${l.id}`)]) {
       await page.open(hash);
       assert.equal(await page.run('document.documentElement.scrollWidth <= innerWidth'), true, `горизонтальна прокрутка: ${hash}`);
     }
@@ -297,10 +367,10 @@ const scenarios = {
 
   async 'нові стилі: програми, гурт і підказки'(page) {
     const demos = ['rock-power-shape', 'metal-gallop', 'funk-call', 'reggae-space', 'fingerstyle-waltz', 'jazz-two-five-one'];
-    for (const [i, track] of TRACKS.filter((t) => !['basics', 'scales', 'songs', 'blues'].includes(t.id)).entries()) {
+    for (const [i, track] of TRACKS.filter((t) => !['basics', 'silent', 'scales', 'songs', 'classic', 'blues'].includes(t.id)).entries()) {
       await page.run(`document.querySelector('.tracks a[href="${track.href}"]').click()`);
       await page.until(`document.querySelector('.tracks a[aria-current="page"]').hash === ${JSON.stringify(track.href)}`);
-      assert.equal(await page.run('document.querySelectorAll(".card").length'), 7, track.title);
+      assert.equal(await page.run('document.querySelectorAll(".card").length'), track.lessons.length, track.title);
       await page.run(`document.querySelector('.card[href="#/lesson/${demos[i]}"]').click()`);
       await page.until(`document.querySelector('.lesson-head .back')?.hash === ${JSON.stringify(track.href)}`);
       await page.press('Послухати з гуртом');
@@ -321,7 +391,7 @@ const scenarios = {
     await page.until('document.querySelector(".score-number")', length + 2000);
     assert.equal(await page.text('.score-number'), '100 %');
     await page.open('#/metal');
-    assert.match(await page.text('.course-total'), /1\s*з 7/);
+    assert.match(await page.text('.course-total'), new RegExp(`1\\s*з ${TRACKS.find((t) => t.id === 'metal').lessons.length}`));
   },
 
   async 'тюнер і вибір входу'(page) {
@@ -771,6 +841,168 @@ Object.assign(scenarios, {
   },
 });
 
+/** Знаходить запитання вправи без гітари так, як людина: за заголовком і нотою на картинці. */
+async function readQuestion(page, l, number) {
+  await page.until(`document.querySelector('.quiz-body') && document.querySelector('.transport > .muted').textContent === '${number} з 12'`);
+  const title = await page.text('.quiz-body h1');
+  const shown = await page.run(READ_NOTE.replaceAll('.big-note', '.quiz-picture'));
+  const question = questionKeys(l).map((key) => makeQuestion(key, l)).find((q) => q.title === title && (!shown || q.place.name === shown));
+  assert.ok(question, `незрозуміле запитання: ${title} ${shown}`);
+  return question;
+}
+
+Object.assign(scenarios, {
+  async 'ноти без гітари: цифри, нотний стан, гриф мишкою'(page) {
+    await page.open('#/silent');
+    await page.shot('silent');
+    const order = lesson('silent-order');
+    await page.open('#/lesson/silent-order');
+    await page.shot('quiz-intro');
+    await page.press('Почати');
+    for (let i = 1; i <= 12; i++) {
+      const q = await readQuestion(page, order, i);
+      const digit = (id) => page.run(`dispatchEvent(new KeyboardEvent('keydown', { key: '${q.options.findIndex((o) => o.id === id) + 1}', bubbles: true, cancelable: true }))`);
+      if (i === 3) {
+        await digit(q.options.find((o) => o.id !== q.answer).id);
+        assert.match(await page.text('.quiz-note'), /Порядок завжди той самий/);
+        assert.equal(await page.run(`document.querySelectorAll('.quiz-options .wrong').length`), 1);
+        await page.shot('quiz-wrong');
+      }
+      await digit(q.answer);
+      assert.equal(await page.run(`document.querySelectorAll('.quiz-options .right').length`), 1);
+    }
+    await page.until(`document.querySelector('.score-number')`);
+    assert.equal(await page.text('.score-number'), '92 %');
+    assert.match(await page.text('.result h2'), /Базовий рівень пройдено/);
+    assert.equal(await page.run(`document.querySelectorAll('.quiz-review li').length`), 1);
+    await page.shot('quiz-result');
+    assert.equal(await page.run(`document.querySelector('.input').dataset.state`), 'off', 'мікрофон не потрібен');
+
+    const staff = lesson('silent-staff-neck');
+    await page.open('#/lesson/silent-staff-neck');
+    await page.press('Почати');
+    for (let i = 1; i <= 12; i++) {
+      const q = await readQuestion(page, staff, i);
+      const spot = (place) => page.run(`document.querySelector('.hit[aria-label="${describePosition(place)}"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+      if (i === 2) {
+        const { string, fret } = q.place.position;
+        await spot({ string, fret: fret + 1 });
+        assert.match(await page.text('.quiz-note'), /на 1 лад ближче до голівки/);
+        assert.equal(await page.run(`document.querySelector('.hand').classList.contains('shown')`), true);
+        await page.shot('quiz-neck');
+      }
+      assert.ok(isRight(q, { ...q.place.position, midi: q.place.midi }));
+      await spot(q.place.position);
+    }
+    await page.until(`document.querySelector('.score-number')`);
+    assert.equal(await page.text('.score-number'), '92 %');
+
+    // Не знаєш — покажи: відповідь видно, але її ще треба вибрати.
+    await page.open('#/lesson/silent-ear');
+    await page.press('Почати');
+    await page.until('__loudness() > 0.01');
+    await page.press('Показати відповідь');
+    await page.shot('quiz-ear');
+    await page.run(`document.querySelector('.quiz-options .hint').click()`);
+    await page.until(`document.querySelector('.transport > .muted').textContent === '2 з 12'`);
+    await page.run(`document.querySelector('.hud button').click()`);
+    await page.open('#/');
+    assert.match(await page.text('.quick-start'), /Розминка 1–2–3–4/);
+    assert.match(await page.text('.quick-start'), /Той самий ряд назад/);
+  },
+
+  async 'ноти без гітари: час вийшов'(page) {
+    const l = lesson('silent-order');
+    await seed(page, { lessons: { 'silent-order': 2 } });
+    await page.open('#/lesson/silent-order');
+    assert.match(await page.text('.level-option[aria-current]'), /3 с на відповідь/);
+    await page.press('Почати');
+    const q = await readQuestion(page, l, 1);
+    await page.until(`document.querySelector('.quiz-note').dataset.status === 'time'`, 5000);
+    assert.equal(await page.run(`document.querySelector('.quiz-options .hint').dataset.id`), q.answer);
+    await page.shot('quiz-time');
+  },
+
+  async 'розминка перед уроком: пропустити, зіграти, повернутися'(page) {
+    await seed(page, { lessons: { 'zero-guitar': 1, 'zero-left': 1 }, warmup: 'lesson' });
+    await page.open('#/lesson/first-riff');
+    await page.press('Послухати');
+    await page.until(`document.querySelector('.ribbon')`);
+    assert.equal(await page.run(`Boolean(document.querySelector('.warmup'))`), false, 'приклад слухають без розминки');
+    await page.run(`document.querySelector('.hud button').click()`);
+    await page.press('Вчити у своєму темпі');
+    await page.until(`document.querySelector('.warmup')`);
+    assert.match(await page.text('.warmup-context'), /Перший риф|Перед уроком/);
+    await page.shot('warmup-intro');
+    await page.press('Одразу до уроку');
+    await page.until(`document.querySelector('.ribbon') && !document.querySelector('.warmup')`);
+    await page.run(`document.querySelector('.hud button').click()`);
+    await page.press('Вчити у своєму темпі');
+    await page.until(`document.querySelector('.ribbon')`);
+    assert.equal(await page.run(`Boolean(document.querySelector('.warmup'))`), false, 'удруге в тому самому уроці не питаємо');
+
+    await page.open('#/lesson/three-notes');
+    await page.press('Вчити у своєму темпі');
+    await page.until(`document.querySelector('.warmup')`);
+    await page.setTempo(136);
+    await page.run('__clicks.length = 0');
+    await page.press('Почати розминку');
+    const length = await perform(page, WARMUP, 136, 0.04, (_n, i) => (i === 5 ? { skip: true } : {}));
+    await sleep(length * 0.4);
+    await page.shot('warmup-play');
+    await page.until(`document.querySelector('.overlay:not([hidden]) .result')`, length + 5000);
+    assert.equal(await page.text('.overlay h2'), 'Пальці розігріто');
+    assert.match(await page.text('.overlay .result'), /Правильних нот — 47 з 48/);
+    await page.shot('warmup-result');
+    await page.run(`document.querySelector('.overlay .primary').click()`);
+    await page.until(`document.querySelector('.ribbon') && !document.querySelector('.warmup')`);
+
+    // Пішли на інший екран посеред розминки: вона не повертається й нічого не псує.
+    await page.open('#/lesson/ode');
+    await page.press('Вчити у своєму темпі');
+    await page.until(`document.querySelector('.warmup')`);
+    await page.open('#/');
+    await page.until(`document.querySelector('.hero')`);
+    await sleep(300);
+    assert.equal(await page.run(`document.body.classList.contains('stage')`), false);
+
+    // Окремо з головної; вимкнена розминка більше не з'являється.
+    await page.open('#/warmup');
+    assert.equal(await page.text('.tempo output'), '136 уд/хв');
+    await page.press('Не пропонувати');
+    await page.open('#/lesson/ode');
+    await page.press('Вчити у своєму темпі');
+    await page.until(`document.querySelector('.ribbon')`);
+    assert.equal(await page.run(`Boolean(document.querySelector('.warmup'))`), false);
+  },
+
+  async 'повільний блюз: тріолі в нотах, на стрічці й під гурт'(page) {
+    const l = lesson('blues-slow-open');
+    await page.open('#/lesson/blues-slow-open');
+    await page.playAt(120, 'Грати з метрономом', 'Гурт');
+    const triplets = parseBars(l.bars, l.beats).filter((i) => i.value === 't').length;
+    assert.equal(await page.run(`[...document.querySelectorAll('.ribbon .tuplet')].length`), triplets / 3);
+    const length = await perform(page, l, 120, 0.04);
+    await sleep(length * 0.3);
+    await page.shot('slow-blues');
+    await page.until(`document.querySelector('.score-number')`, length + 5000);
+    assert.equal(await page.text('.score-number'), '100 %', await page.text('.counts'));
+    await page.open('#/lesson/classic-caprice');
+    await page.shot('caprice');
+    await page.press('Послухати з гуртом');
+    await page.until('document.querySelector(".ribbon") && __loudness() > 0.01');
+    await page.open('#/classic');
+    await page.shot('classic');
+    const { visible, search } = library(page);
+    await search('Paganini');
+    assert.equal((await visible()).length, 3);
+    await page.open('#/');
+    await search('паганіні');
+    assert.deepEqual(await visible(), []);
+    assert.match(await page.text('.elsewhere'), /В інших програмах[\s\S]*Каприс № 24: тема[\s\S]*Класика/);
+  },
+});
+
 Object.assign(scenarios, {
   async 'нова версія: сповіщення, посилання, більше не нагадувати'(page) {
     const shown = `document.querySelector('.home .update:not([hidden])')`;
@@ -837,6 +1069,8 @@ Object.assign(scenarios, {
     assert.match(await page.text('.reward-medals'), /Ноти дня/);
     assert.match(await page.text('.known-count'), /Вивчено 3 з 28/);
     await page.shot('notes-done');
+    assert.match(await page.text(NOTICE), /Ноти дня/);
+    await noticeClear(page, 'notes-done-small');
     await page.press('До задач дня');
     await page.until(`document.querySelector('.daily-tasks .done')`);
     assert.equal(await page.run(`document.querySelectorAll('.daily-tasks .locked').length`), 0);
@@ -845,6 +1079,49 @@ Object.assign(scenarios, {
     assert.ok(Number(await page.text('.badge-total strong')) >= 2);
     assert.match(await page.text('.badge-card:not(.locked)'), /Ноти дня/);
     await page.shot('badges-first');
+  },
+
+  async 'сповіщення про бейдж: новий, той самий ще раз, зникає під час гри'(page) {
+    await seed(page, { lessons: { 'zero-guitar': 1 } });
+    assert.equal(await page.text(NOTICE), '', 'давні бейджі не сповіщають');
+    await page.open('#/lesson/open-em');
+    await page.press('Увімкнути гітару');
+    await playChord(page);
+    assert.match(await page.text(NOTICE), /Сто відсотків\s+Базовий\s+Умова: зіграй на 100 % на базовому рівні/);
+    await page.shot('badge-notice');
+    await noticeClear(page);
+    await page.press('Ще раз');
+    assert.equal(await page.text(NOTICE), '', 'під час гри нічого не відволікає');
+    await playChord(page);
+    assert.match(await page.text(NOTICE), /Сто відсотків\s+Базовий · уже 2 рази/);
+    await page.open('#/');
+    assert.notEqual(await page.text(NOTICE), '', 'перехід на інший екран не ховає сповіщення');
+    await page.shot('badge-notice-home');
+    await page.run(`document.querySelector('.badge-notice button').click()`);
+    assert.equal(await page.text(NOTICE), '');
+  },
+
+  async 'багато бейджів одразу; сповіщення зникає саме, але не з-під курсора'(page) {
+    await seed(page, { lessons: { 'zero-guitar': 1 } });
+    await page.run(`(() => { const data = JSON.parse(localStorage.getItem('gryf.v2')); data.counters.hits = 98; data.settings = { dailyGoal: 1, warmup: 'off' }; data.progress['zero-guitar'].passes = [4, 0, 0]; localStorage.setItem('gryf.v2', JSON.stringify(data)); })()`);
+    await page.send('Page.reload');
+    await page.until(`document.querySelector('.daily-tasks')`);
+    await page.open('#/lesson/open-em');
+    await page.press('Увімкнути гітару');
+    await playChord(page);
+    const text = await page.text(NOTICE);
+    assert.match(text, /Отримано [4-7] бейдж/); // увечері й у вихідні їх більше
+    assert.match(text, /і ще [1-4]$/);
+    assert.equal(await page.run(`document.querySelectorAll('${NOTICE} .medal').length`), 3);
+    await page.shot('badge-notice-many');
+    await noticeClear(page, 'badge-notice-many-small');
+    const pointer = (x, y) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    const [x, y] = await page.run(`(() => { const r = document.querySelector('${NOTICE}').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    await pointer(x, y);
+    await sleep(9500);
+    assert.equal(await page.text(NOTICE), text);
+    await pointer(x, 20);
+    await page.until(`!document.querySelector('${NOTICE}')`, 11000);
   },
 
   async 'без нот вищий рівень закрито, після нот відкрито'(page) {
@@ -877,6 +1154,7 @@ Object.assign(scenarios, {
       assert.equal(await page.text('.result h2'), done, await page.text('.counts'));
       if (!next) break;
       await page.shot('level-up');
+      await noticeClear(page, 'level-up-small');
       await page.press(next);
       await page.until(`document.querySelector('.level-option[aria-current]')?.textContent.includes('Майстер')`);
       assert.equal(await page.text('.tempo output'), '112 уд/хв');
@@ -897,6 +1175,8 @@ Object.assign(scenarios, {
     }
     await page.until(`/Задачу виконано: такт дня/.test(document.querySelector('.overlay:not([hidden]) .rewards')?.innerText)`);
     await page.shot('bar-task');
+    assert.match(await page.text(NOTICE), /Такт дня/);
+    await noticeClear(page, 'bar-task-small');
 
     // Середній рівень акорду: п'ять нот за вісім секунд. Спершу запізно, потім вчасно.
     await page.open('#/lesson/open-am/2');

@@ -61,7 +61,8 @@ function ledgers(x, step, yOf) {
 
 const FLAG_UP = 'c0.5 7 9 9.5 8.5 19 c-0.2 3 -1.2 5 -2.2 6.5 c1.6 -7.5 -1.6 -12 -6.3 -14.5 z';
 const FLAG_DOWN = 'c0.5 -7 9 -9.5 8.5 -19 c-0.2 -3 -1.2 -5 -2.2 -6.5 c1.6 7.5 -1.6 12 -6.3 14.5 z';
-const REST = { q: '\u{1D13D}', e: '\u{1D13E}', s: '\u{1D13F}' };
+const REST = { q: '\u{1D13D}', e: '\u{1D13E}', s: '\u{1D13F}', t: '\u{1D13E}' };
+const FLAGGED = ['e', 's', 't'];
 
 function rest(value, x, top) {
   if (value === 'w' || value === 'h') {
@@ -76,7 +77,7 @@ function beamGroups(items) {
   let group = [];
   for (const it of items) {
     const last = group.at(-1);
-    const short = it.kind !== 'rest' && (it.value === 'e' || it.value === 's') && !it.dotted;
+    const short = it.kind !== 'rest' && FLAGGED.includes(it.value) && !it.dotted;
     if (last && (!short || it.bar !== last.bar || Math.floor(it.beat) !== Math.floor(last.beat))) {
       if (group.length > 1) groups.push(group);
       group = [];
@@ -85,6 +86,20 @@ function beamGroups(items) {
   }
   if (group.length > 1) groups.push(group);
   return groups;
+}
+
+/** Трійка над тріоллю: одна на долю, навіть коли в ній є паузи. */
+function tupletMarks(items, beamOf, xOf, topOf) {
+  const beats = new Map();
+  for (const it of items.filter((i) => i.value === 't')) {
+    const key = `${it.bar}/${Math.floor(it.beat)}`;
+    beats.set(key, [...(beats.get(key) ?? []), it]);
+  }
+  return [...beats.values()].map((group) => {
+    const beam = group.map((i) => beamOf.get(i.index)).find(Boolean);
+    const y = !beam ? topOf(group[0]) - 6 : beam.up ? beam.y - 4 : beam.y + 12;
+    return label((xOf(group[0]) + xOf(group.at(-1))) / 2, y, '3', 'tuplet');
+  });
 }
 
 /** Малює ноти в root. xOf та topOf кажуть, де нота й де верхня лінійка. Повертає Map: index -> <g>. */
@@ -128,13 +143,14 @@ export function engrave(root, items, { xOf, topOf }) {
     let end = beam ? beam.y : up ? y - 34 : y + 34;
     if (!beam && up) end = Math.min(end, yOf(MIDDLE)); // далекі ноти тягнуться до середини стану
     g.append(line(sx, y, sx, end, 'stem'));
-    if (!beam && (item.value === 'e' || item.value === 's')) {
+    if (!beam && FLAGGED.includes(item.value)) {
       const flag = (y) => svg('path', { d: `M${sx} ${y} ${up ? FLAG_UP : FLAG_DOWN}`, class: 'flag' });
       g.append(flag(end));
       if (item.value === 's') g.append(flag(end + (up ? 7 : -7)));
     }
   }
 
+  root.append(...tupletMarks(items, beamOf, xOf, topOf));
   for (const group of beams) {
     const { up, y } = beamOf.get(group[0].index);
     const dx = up ? 5.6 : -5.6;
@@ -172,7 +188,8 @@ export function renderScore({ items, beats, barsPerLine = 4, tab = true, names =
   const marksRoom = 20;
   const lineHeight = head + 4 * GAP + room.below + namesRoom + marksRoom + (showTab ? 80 : 0) + 4;
 
-  const barWidth = items.some((i) => i.value === 's') ? 296 : 232;
+  const barWidth = items.some((i) => i.value === 's' || i.value === 't') ? 296 : 232;
+  const triplets = new Set(items.filter((i) => i.value === 't').map((i) => Math.floor(i.start + 1e-9)));
   const firstPad = 78;
   const lineCount = Math.ceil(bars / barsPerLine);
   const root = svg('svg', {
@@ -243,7 +260,7 @@ export function renderScore({ items, beats, barsPerLine = 4, tab = true, names =
       m.text.textContent = text;
     },
     moveTo(sounding) {
-      const beat = writtenBeat(sounding, swing);
+      const beat = writtenBeat(sounding, swing && !triplets.has(Math.floor(sounding)));
       const bar = Math.floor(beat / beats + 1e-6);
       if (beat < 0 || bar >= bars) return hideCursor();
       const ln = lineOf(bar);
@@ -275,6 +292,11 @@ export function renderSingle(name) {
 /** Тривалість без висоти: «чверть», «половинна з крапкою»… */
 export function renderValue(value, dotted) {
   const root = svg('svg', { viewBox: '0 0 60 60', class: 'score value', 'aria-hidden': 'true' });
+  if (value === 't') {
+    const three = [0, 1, 2].map((index) => ({ index, bar: 0, beat: index / 3, kind: 'any', value, name: 'A3' }));
+    engrave(root, three, { xOf: (i) => 12 + i.index * 16, topOf: () => 14 });
+    return root;
+  }
   engrave(root, [{ index: 0, bar: 0, beat: 0, kind: 'any', value, dotted, name: 'A3' }], { xOf: () => 28, topOf: () => 14 });
   return root;
 }

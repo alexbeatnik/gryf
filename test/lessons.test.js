@@ -1,11 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KIND_LABEL, LESSONS } from '../app/src/lessons.js';
-import { parseBars, splitPhrases } from '../app/src/score.js';
+import { KIND_LABEL, LESSONS, TRACKS } from '../app/src/lessons.js';
+import { learningSteps, parseBars, splitPhrases } from '../app/src/score.js';
 import { OPEN_CHORDS, parseChord, parseNote, positionFor } from '../app/src/theory.js';
 
 test('id уроків не повторюються', () => {
   assert.equal(new Set(LESSONS.map((l) => l.id)).size, LESSONS.length);
+});
+test('пісні й класика не виходять за п’ятий лад і закінчуються грою всієї мелодії з пам’яті', () => {
+  for (const lesson of ['songs', 'classic'].flatMap((id) => TRACKS.find((track) => track.id === id).lessons)) {
+    const items = parseBars(lesson.bars, lesson.beats, lesson.position);
+    const notes = items.filter((item) => item.kind === 'note');
+    assert.ok(notes.every((note) => note.position.fret <= 5), lesson.id);
+    const phrases = splitPhrases(items, lesson.phrases);
+    assert.ok(phrases.length >= 2, lesson.id);
+    const last = learningSteps(phrases).at(-1);
+    assert.equal(last.kind, 'memory', lesson.id);
+    assert.deepEqual(notes.slice(last.from, last.to), notes, lesson.id);
+  }
 });
 test('гами проходять одну октаву й повертаються на тоніку без повтору вершини', () => {
   const steps = {

@@ -2,11 +2,12 @@
 
 import { fingerFor, parseNote, positionFor, STRINGS } from './theory.js';
 
-const BEATS = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25 };
+const BEATS = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25, t: 1 / 3 };
 
 /**
  * Такт записується рядком: «E4q. D4e D4h».
- *   нота + тривалість (w ціла, h половинна, q чверть, e вісімка, s шістнадцята) + крапка
+ *   нота + тривалість (w ціла, h половинна, q чверть, e вісімка, s шістнадцята,
+ *   t — вісімка тріолі, три на одну долю) + крапка
  *   r — пауза, x — будь-яка нота (для ритмічних вправ)
  *   G3@4q — та сама нота саме на 4-й струні, G3@4-2q — ще й другим пальцем
  * position — лад, з якого починається позиція руки; без нього граємо біля голівки.
@@ -16,7 +17,7 @@ export function parseBars(bars, beatsPerBar, position = null) {
   bars.forEach((text, bar) => {
     let beat = 0;
     for (const token of text.trim().split(/\s+/)) {
-      const m = /^(r|x|[A-G][#b]?\d)(?:@([1-6])(?:-([1-4]))?)?([whqes])(\.?)$/.exec(token);
+      const m = /^(r|x|[A-G][#b]?\d)(?:@([1-6])(?:-([1-4]))?)?([whqest])(\.?)$/.exec(token);
       if (!m) throw new Error(`Такт ${bar + 1}: незрозуміло «${token}»`);
       const [, head, string, finger, value, dot] = m;
       const beats = BEATS[value] * (dot ? 1.5 : 1);
@@ -41,7 +42,7 @@ export function parseBars(bars, beatsPerBar, position = null) {
         position: place,
         finger: place && (finger ? Number(finger) : fingerFor(place.fret, position)),
       });
-      beat += beats;
+      beat = Math.round((beat + beats) * 48) / 48; // третини інакше назбирують похибку
     }
     if (Math.abs(beat - beatsPerBar) > 1e-6) {
       throw new Error(`Такт ${bar + 1}: ${beat} долей замість ${beatsPerBar}`);
@@ -79,6 +80,7 @@ export function swingBeat(beat, swing) {
   if (!swing) return beat;
   const whole = Math.floor(beat + 1e-9);
   const part = beat - whole;
+  if (Math.abs(part - 1 / 3) < 1e-6 || Math.abs(part - LONG) < 1e-6) return beat; // тріоль і так рівна
   return whole + (part <= 0.5 ? part * 2 * LONG : LONG + (part - 0.5) * 2 * (1 - LONG));
 }
 

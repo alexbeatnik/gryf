@@ -10,9 +10,11 @@ import { jamScreen } from './screens/jam.js';
 import { notebookScreen } from './screens/notebook.js';
 import { learnNotesScreen, notesScreen } from './screens/notes.js';
 import { playScreen } from './screens/play.js';
-import { setStage } from './screens/shared.js';
+import { quizScreen } from './screens/quiz.js';
+import { badgeNotice, setStage } from './screens/shared.js';
 import { soundScreen } from './screens/sound.js';
 import { tunerScreen } from './screens/tuner.js';
+import { warmupScreen } from './screens/warmup.js';
 import { store } from './store.js';
 import { h, icon } from './ui.js';
 import { createUpdateNotice } from './update-notice.js';
@@ -21,7 +23,7 @@ const engine = new AudioEngine();
 const fretboard = createFretboard();
 const neck = document.getElementById('neck');
 const screen = document.getElementById('screen');
-const app = { engine, fretboard, store, updateNotice: createUpdateNotice(), returnTo: null, showNeck: (on) => (neck.hidden = !on) };
+const app = { engine, fretboard, store, updateNotice: createUpdateNotice(), returnTo: null, warmUp, showNeck: (on) => (neck.hidden = !on) };
 document.documentElement.dataset.platform = window.desktop?.platform ?? '';
 
 // ---- Шапка: розділи та індикатор входу ----
@@ -48,6 +50,8 @@ const inputButton = h(
 );
 document.getElementById('top').append(h('a', { href: '#/', class: 'brand' }, h('span', {}, icon('pick')), 'Гриф'), h('nav', { 'aria-label': 'Розділи' }, Object.values(links)), monitorButton(engine), inputButton);
 neck.append(fretboard.element);
+document.body.append(badgeNotice.element);
+store.onBadges = badgeNotice.show;
 
 function showInput() {
   const text = { off: 'Увімкнути гітару', starting: 'Вмикаю…', on: engine.deviceLabel, error: 'Немає звуку — увімкнути' };
@@ -66,13 +70,50 @@ showInput();
 
 // ---- Екрани ----
 
-const LESSON_SCREENS = { guide: guideScreen, notes: notesScreen, rhythm: playScreen, melody: playScreen, bend: bendScreen, jam: jamScreen };
+const LESSON_SCREENS = { guide: guideScreen, notes: notesScreen, rhythm: playScreen, melody: playScreen, bend: bendScreen, jam: jamScreen, quiz: quizScreen };
 
 let current = null;
+let guest = null; // розминка замість поточного екрана: { screen, close(чи йдемо далі до вправи) }
+let warmedFor = null; // перед цією вправою розминку вже пропонували
+
+/**
+ * Розминка перед вправою. Урок лишається під нею таким, як був, і повертається після неї.
+ * true — можна починати вправу, false — людина пішла на інший екран.
+ */
+async function warmUp(lesson = null) {
+  const place = lesson?.id ?? location.hash;
+  if (guest) return false;
+  if (warmedFor === place || !store.warmupDue()) return true;
+  warmedFor = place;
+  store.touch();
+  const restore = fretboard.snapshot();
+  const go = await new Promise((resolve) => {
+    const close = (answer) => {
+      guest.screen.destroy();
+      guest = null;
+      resolve(answer);
+    };
+    guest = { screen: warmupScreen(app, { lesson, onDone: close }), close };
+    app.showNeck(true);
+    show(guest.screen);
+  });
+  if (!go) return false;
+  screen.replaceChildren(current.element);
+  restore();
+  app.showNeck(Boolean(current.neck));
+  return true;
+}
+
+function show(next, focus = true) {
+  screen.replaceChildren(next.element);
+  if (focus) screen.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
 
 function openScreen() {
   const changing = current !== null;
   const [, section, id, part] = location.hash.split('/'); // #/lesson/<урок>/<рівень 1–3 або notes>
+  guest?.close(false);
   current?.destroy?.();
   engine.silence();
   fretboard.clear();
@@ -86,6 +127,7 @@ function openScreen() {
   else if (section === 'badges') current = badgesScreen(app);
   else if (section === 'tuner') current = tunerScreen(app);
   else if (section === 'sound') current = soundScreen(app);
+  else if (section === 'warmup') current = warmupScreen(app, { onDone: () => (location.hash = links.lessons.getAttribute('href')) });
   else current = homeScreen(app, track ?? TRACKS[0]);
   // З тюнера чи налаштувань можна повернутися до уроку, з якого туди пішли.
   if (lesson) app.returnTo = location.hash;
@@ -97,17 +139,15 @@ function openScreen() {
     else a.removeAttribute('aria-current');
   }
   app.showNeck(Boolean(current.neck));
-  screen.replaceChildren(current.element);
-  if (changing) screen.focus({ preventScroll: true });
-  window.scrollTo(0, 0);
+  show(current, changing);
 }
 
 engine.addEventListener('note', ({ detail }) => {
   // Екран вирішує, правильна нота чи ні; якщо йому байдуже — просто показуємо почуте.
-  const verdict = current?.onNote?.(detail);
+  const verdict = (guest?.screen ?? current)?.onNote?.(detail);
   if (verdict !== 'ignore') fretboard.showHeard(detail.midi, verdict ?? 'heard');
 });
-engine.addEventListener('frame', ({ detail }) => current?.onFrame?.(detail));
+engine.addEventListener('frame', ({ detail }) => !guest && current?.onFrame?.(detail));
 
 window.addEventListener('hashchange', openScreen);
 // Посилання на той самий екран (наприклад, інший темп того ж рівня) відкриває його заново.
@@ -125,9 +165,11 @@ window.addEventListener('keydown', (e) => {
     } else screen.querySelector('.hud .round')?.click();
     return;
   }
-  if (!current?.onSpace || e.code !== 'Space' || e.target.closest('input, textarea, select, button, a, summary, [contenteditable]')) return;
+  const shown = guest?.screen ?? current;
+  if (shown?.onKey?.(e)) return e.preventDefault();
+  if (!shown?.onSpace || e.code !== 'Space' || e.target.closest('input, textarea, select, button, a, summary, [contenteditable]')) return;
   e.preventDefault();
-  current.onSpace();
+  shown.onSpace();
 });
 
 openScreen();

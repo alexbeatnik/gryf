@@ -9,7 +9,7 @@ import { PITCH_TOLERANCE } from '../score.js';
 import { voiceFor } from '../string.js';
 import { describePlace, OPEN_CHORDS, placeNote } from '../theory.js';
 import { h, icon, segmented } from '../ui.js';
-import { climbLink, createHud, levelPicker, nextLesson, onwardLink, openLevel, practiceFeedback, setStage, soundTrouble } from './shared.js';
+import { badgeNotice, climbLink, createHud, levelPicker, nextLesson, onwardLink, openLevel, practiceFeedback, setStage, soundTrouble } from './shared.js';
 
 const capital = (s) => s[0].toUpperCase() + s.slice(1);
 
@@ -177,6 +177,7 @@ export function guideScreen({ engine, fretboard, store, showNeck }, lesson, aske
 
   function go(step) {
     stopExample();
+    badgeNotice.hide();
     practice = null;
     at = step;
     if (level === 1) store.setGuideStep(lesson.id, lesson.steps.indexOf(steps[at]));
