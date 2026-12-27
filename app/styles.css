@@ -2882,6 +2882,9 @@ a.task:hover,
 .cursor {
   fill: var(--cursor);
 }
+.cursor-line {
+  fill: var(--ink);
+}
 .is-ok {
   color: var(--ok);
 }

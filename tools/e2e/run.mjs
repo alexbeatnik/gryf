@@ -71,6 +71,24 @@ async function readNotes(page) {
   throw new Error(`Тренажер не закінчується: ${asked}`);
 }
 
+/**
+ * На скільки мілісекунд картинка відстає від клацання, яке людина чує. Дивиться на неї, як людина: де лінія, а де перша нота.
+ * edge — що має торкнутися лінії, line — сама лінія. Нуль — торкаються точно разом зі звуком.
+ */
+const lag = (page, zero, beat, edge, line) =>
+  page.run(`(async () => {
+    const seen = [];
+    while (__ctx.currentTime < ${zero + 3 * beat}) {
+      await new Promise(requestAnimationFrame);
+      const heard = __ctx.currentTime - __ctx.outputLatency - ${zero};
+      if (heard < ${beat / 4}) continue;
+      const [first, second] = [...document.querySelectorAll('${edge}')].map((el) => el.getBoundingClientRect().left);
+      const at = document.querySelector('${line}').getBoundingClientRect();
+      seen.push(((first - (at.left + at.right) / 2) / (second - first) + heard / ${beat}) * ${beat * 1000});
+    }
+    return seen.sort((a, b) => a - b)[seen.length >> 1];
+  })()`);
+
 const NOTICE = '.badge-notice-card';
 
 /** Перебирає Мі мінор у знайомстві й чекає на сповіщення про бейдж. */
@@ -677,6 +695,64 @@ const scenarios = {
     await page.press('Послухати');
     await page.until('__loudness() > 0.01'); // приклад підтяжки звучить
     return table;
+  },
+
+  async 'удар за картинкою: торкнулася лінії — отже вчасно'(page) {
+    const beat = 1;
+    const begin = async () => {
+      await page.open('#/lesson/pulse');
+      await page.playAt(60 / beat);
+      await page.until('__clicks.length > 0');
+      return (await page.run('__clicks[0]')) + 4 * beat;
+    };
+    let zero = await begin();
+    const ribbon = lag(page, zero, beat, '.strip .block rect', '.hit-line');
+    // Б'ємо тієї миті, коли плашка торкається лінії, і більше ні на що не зважаємо.
+    await page.run(`void (async () => {
+      const blocks = [...document.querySelectorAll('.strip .block rect')].slice(0, 4);
+      while (blocks.length) {
+        await new Promise(requestAnimationFrame);
+        const line = document.querySelector('.hit-line')?.getBoundingClientRect();
+        if (!line) return;
+        if (blocks[0].getBoundingClientRect().left > (line.left + line.right) / 2) continue;
+        blocks.shift();
+        void __play(${midi('A2')}, undefined, 0.5);
+      }
+    })()`);
+    await page.until(`document.querySelectorAll('.block[class*="is-"]').length >= 1`, 9000);
+    // Спалах — на самій ноті, хоч вона вже й проминула лінію.
+    const off = await page.run(`(() => { const mid = (r) => (r.left + r.right) / 2; const note = document.querySelector('.strip .block').getBoundingClientRect(); return Math.abs(mid(document.querySelector('.pulse').getBoundingClientRect()) - note.left) / note.height; })()`);
+    assert.ok(off < 0.6, `спалах не на ноті: ${off}`);
+    await page.until(`document.querySelectorAll('.block[class*="is-"]').length >= 4`, 9000);
+    assert.deepEqual(await page.run(`[...document.querySelectorAll('.strip .block')].slice(0, 4).map((b) => b.getAttribute('class'))`), Array(4).fill('block is-ok'));
+    const shown = { стрічка: await ribbon };
+    await page.press('Зупинити');
+
+    // На аркуші рухається лінія, а ноти стоять.
+    await page.run(`(() => { const box = [...document.querySelectorAll('label')].find((l) => l.textContent.trim() === 'Аркуш замість стрічки').querySelector('input'); box.click(); })()`);
+    zero = await begin();
+    shown.аркуш = await lag(page, zero, beat, '.score .note .head', '.cursor-line');
+    await page.press('Зупинити');
+    for (const [where, ms] of Object.entries(shown)) assert.ok(Math.abs(ms) < 15, `${where} розходиться зі звуком на ${ms.toFixed(0)} мс`);
+    return Object.entries(shown).map(([where, ms]) => `${where} ${ms.toFixed(0)} мс`).join(', ');
+  },
+
+  async 'картинка йде за виміряною затримкою, і вона своя для кожних навушників'(page) {
+    const route = 'M-Track Solo → MacBook Air Speakers (Built-in)';
+    await page.run(`localStorage.setItem('gryf.v2', ${JSON.stringify(JSON.stringify({ settings: { warmup: 'off', latency: { [route]: 0.35 } } }))})`);
+    await page.send('Page.reload');
+    await page.until(`document.querySelector('.daily-tasks')`);
+    await page.open('#/lesson/pulse');
+    await page.playAt(60);
+    await page.until('__clicks.length > 0');
+    const late = await lag(page, (await page.run('__clicks[0]')) + 4, 1, '.strip .block rect', '.hit-line');
+    const known = (await page.run('__ctx.outputLatency')) * 1000;
+    assert.ok(Math.abs(late + known - 300) < 15, `стрічка відстає на ${late.toFixed(0)} мс, а навушники на 300`);
+    await page.press('Зупинити');
+    await page.open('#/sound');
+    await page.until(`/Враховано затримку 350 мс/.test(document.querySelector('#screen').innerText)`);
+    await page.run(`__plug('Навушники')`);
+    await page.until(`/приблизну оцінку/.test(document.querySelector('#screen').innerText)`);
   },
 
   async 'калібрування, потім рівна гра на 100 %'(page) {

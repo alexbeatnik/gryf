@@ -205,8 +205,10 @@ export function renderScore({ items, beats, barsPerLine = 4, tab = true, names =
   const xAt = (bar, beat) => barLeft(bar) + 24 + (beat / beats) * (barWidth - 30);
   const tabTop = (ln) => staffTop(ln) + 4 * GAP + room.below + namesRoom + marksRoom;
 
-  const cursor = svg('rect', { class: 'cursor', width: 26, rx: 8, height: lineHeight - 12, x: -100, y: 0 });
-  root.append(cursor);
+  // Лінія йде рівно за звуком і торкається ноти в мить удару, а підсвітка стоїть на ноті, що вже звучить.
+  const now = svg('rect', { class: 'cursor', width: 26, rx: 8, height: lineHeight - 12, x: -100, y: 0 });
+  const cursor = svg('rect', { class: 'cursor-line', width: 2, rx: 1, height: lineHeight - 12, x: -100, y: 0 });
+  root.append(now, cursor);
 
   for (let ln = 0; ln < lineCount; ln++) {
     const top = staffTop(ln);
@@ -250,7 +252,7 @@ export function renderScore({ items, beats, barsPerLine = 4, tab = true, names =
     marks.set(item.index, { g, text });
   }
 
-  const hideCursor = () => cursor.setAttribute('x', -100);
+  const hideCursor = () => [now, cursor].forEach((c) => c.setAttribute('x', -100));
   let cursorLine = -1;
   return {
     element: root,
@@ -264,8 +266,11 @@ export function renderScore({ items, beats, barsPerLine = 4, tab = true, names =
       const bar = Math.floor(beat / beats + 1e-6);
       if (beat < 0 || bar >= bars) return hideCursor();
       const ln = lineOf(bar);
-      cursor.setAttribute('x', xAt(bar, beat - bar * beats) - 13);
+      cursor.setAttribute('x', xAt(bar, beat - bar * beats) - 8.5);
       cursor.setAttribute('y', ln * lineHeight + 4);
+      const item = items.findLast((i) => i.start <= beat + 1e-6);
+      now.setAttribute('x', item.kind === 'rest' ? -100 : xAt(item.bar, item.beat) - 13);
+      now.setAttribute('y', lineOf(item.bar) * lineHeight + 4);
       if (ln !== cursorLine) {
         cursorLine = ln;
         cursor.scrollIntoView({ block: 'nearest', behavior: 'smooth' });

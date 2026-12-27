@@ -12,6 +12,10 @@ const MESSAGES = {
   NotReadableError: 'Пристрій зайнятий іншою програмою. Закрий її й спробуй ще раз.',
 };
 
+// Вхід сам по собі рідко запізнюється більше. Решта відкаліброваної затримки — це вихід, про який система змовчала:
+// так буває з Bluetooth.
+const INPUT_DELAY = 0.05;
+
 /**
  * Події: state, devices, note {time, midi, level, legato, soft}, frame {time, level, pitch},
  * meter {peaks: [к1, к2], channel}
@@ -186,7 +190,7 @@ export class AudioEngine extends EventTarget {
 
   /** Затримка залежить і від входу, і від виходу, тому калібрування своє для кожної пари. */
   get #route() {
-    return this.monitor.outputId ? `${this.deviceLabel} → ${this.monitor.outputLabel}` : this.deviceLabel;
+    return `${this.deviceLabel} → ${this.monitor.outputLabel}`;
   }
 
   /** Скільки минає від запланованого клацання до почутого удару, якщо грати ідеально рівно. */
@@ -215,7 +219,7 @@ export class AudioEngine extends EventTarget {
 
   /** Час, який людина чує саме зараз: курсор має йти за звуком, а не попереду. */
   get heardNow() {
-    return this.now - (this.ctx?.outputLatency || 0);
+    return this.now - Math.max(this.ctx?.outputLatency || 0, this.calibrated ? this.latency - INPUT_DELAY : 0);
   }
 
   #track(node) {

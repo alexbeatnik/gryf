@@ -11,6 +11,7 @@ const STAFF = 1.3; // наскільки стан більший, ніж на а
 const LANE = 30;
 const GUTTER = 128; // нерухома ліва частина з ключем і назвами струн
 const HIT = GUTTER + 70; // лінія удару
+const EDGE = 12; // від лівого краю плашки до цифри. Вдаряти треба, коли лінії торкається край, а не цифра
 const RIGHT_FINGER = ['a', 'm', 'i', 'p', 'p', 'p'];
 
 export function createRibbon({ items, beats, chords = null, swing = false, swingLabel = 'Шафл', names = false, picking }) {
@@ -42,7 +43,10 @@ export function createRibbon({ items, beats, chords = null, swing = false, swing
   strip.append(svg('g', { transform: `scale(${STAFF})` }, staffLines(-1600, (total * BEAT + 2000) / STAFF, staffTop / STAFF)));
   for (let bar = 0; bar <= bars; bar++) {
     const x = bar * beats * BEAT - 22;
-    strip.append(line(x, staffTop, x, staffTop + 4 * GAP * STAFF, 'bar-line'), line(x, lanesTop, x, lanesTop + lanes * laneHeight, 'lane-bar'));
+    strip.append(line(x, staffTop, x, staffTop + 4 * GAP * STAFF, 'bar-line'));
+    // На струнах риска такту стоїть точно там, де починається його перша нота.
+    const first = bar * beats * BEAT - EDGE;
+    strip.append(line(first, lanesTop, first, lanesTop + lanes * laneHeight, 'lane-bar'));
     if (bar === bars) break;
     strip.append(label(x + 8, 20, chords ? chords[bar] : `Такт ${bar + 1}`, chords ? 'chord' : 'bar-number', 'start'));
   }
@@ -61,7 +65,7 @@ export function createRibbon({ items, beats, chords = null, swing = false, swing
     const block = svg(
       'g',
       { class: 'block' },
-      svg('rect', { x: x - 12, y: y - size / 2, width, height: size, rx: size / 2, class: `fill-f${item.finger ?? 0}` }),
+      svg('rect', { x: x - EDGE, y: y - size / 2, width, height: size, rx: size / 2, class: `fill-f${item.finger ?? 0}` }),
       item.position && label(x, y + 5.5, String(item.position.fret), 'block-fret'),
     );
     const text = label(x, strokesY - (names && pitched ? 0 : 1) + 12, '', 'mark-text');
@@ -78,7 +82,9 @@ export function createRibbon({ items, beats, chords = null, swing = false, swing
 
   // ---- Те, що стоїть: лінія удару й ліва частина ----
   const hitLine = line(HIT, staffTop - 14, HIT, lanesTop + lanes * laneHeight + 4, 'hit-line');
-  const pulse = svg('circle', { r: 20, cx: HIT, cy: -100, class: 'pulse' });
+  // Спалах їде разом із нотою: поки удар розпізнано, вона вже трохи проминула лінію.
+  const pulse = svg('circle', { r: 20, cx: 0, cy: -100, class: 'pulse' });
+  strip.append(pulse);
   const gutter = svg(
     'g',
     { class: 'gutter' },
@@ -93,7 +99,7 @@ export function createRibbon({ items, beats, chords = null, swing = false, swing
       : label(18, lanesTop + laneHeight / 2 + 5, 'Будь-яка струна', 'lane-name', 'start'),
   );
   root.insertBefore(hitLine, strip);
-  root.append(pulse, gutter);
+  root.append(gutter);
 
   // Висоту задає вікно, а ширина показує стільки нот, скільки вміщається.
   const fit = () => {
@@ -107,7 +113,7 @@ export function createRibbon({ items, beats, chords = null, swing = false, swing
   let glide = 0;
   const place = (x) => {
     shown = x;
-    strip.setAttribute('transform', `translate(${(HIT - x).toFixed(2)} 0)`);
+    strip.setAttribute('transform', `translate(${(HIT + EDGE - x).toFixed(2)} 0)`);
   };
   place(0);
 
@@ -121,6 +127,7 @@ export function createRibbon({ items, beats, chords = null, swing = false, swing
       m.text.textContent = text;
       m.stroke.style.visibility = text ? 'hidden' : '';
       if (status === 'missed') return;
+      pulse.setAttribute('cx', at(items[index].start));
       pulse.setAttribute('cy', laneY(items[index]));
       pulse.setAttribute('class', `pulse is-${status}`);
       pulse.getAnimations().forEach((a) => a.cancel());
